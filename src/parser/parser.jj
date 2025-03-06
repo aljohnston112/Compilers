@@ -389,4 +389,38 @@ Precedence (from highest to lowest)
 
 */
 
-void Program() : {} { <EOF> }
+void Program() : 
+{} 
+{ 
+	(Class())+
+}
+
+void Class() :
+{}
+{
+	<CLASS> <ID> [ <EXTENDS> <ID> ] <L_BRACE> (Member())* <R_BRACE>
+}
+
+void Member() :
+{}
+{
+	Method() | Field()  /* !!! TO DO: This needs to be left factored, but I am not doing this to preserve the naming !!! */
+}
+
+void Method() :
+{}
+{
+	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID> <L_PAREN> [ Formal() (<COMMA> Formal())* ] <R_PAREN> <L_BRACE> Stmt() <R_BRACE>
+}
+
+void Field() :
+{}
+{
+	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID> [ <EQUALS> Expr() ] <SEMICOLON>
+}
+
+void Formal() :
+{}
+{
+	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID>
+}
