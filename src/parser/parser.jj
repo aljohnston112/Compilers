@@ -449,6 +449,7 @@ void DeclStmt() :
 	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID> <EQUALS> Expr() <SEMICOLON>
 }
 
+
 void IfStmt() :
 {}
 {
@@ -495,8 +496,15 @@ void BlockStmt() :
 void Expr() : 
 {}
 {   /* !! Did some weird fix, might not work !! */
-	LOOKAHEAD(3) <ID> [ <L_BRACKET> Expr1() <R_BRACKET> ] <EQUALS> Expr() 
-|   Expr1() [ <DOT> <ID> [ <L_BRACKET> Expr1() <R_BRACKET> ] <EQUALS> Expr() ]
+	LOOKAHEAD(3) <ID> [ <L_BRACKET> Expr() <R_BRACKET> ]  [<EQUALS> Expr()] Expra()
+|	Expr1() Expra()
+}
+
+void Expra() :
+{}
+{
+	<DOT> <ID> [ <L_BRACKET> Expr() <R_BRACKET> ]  [<EQUALS> Expr()] 
+|   /* epsilon */ {}
 }
 
 void Expr1() :
@@ -574,14 +582,15 @@ void Expr6() :
 void Expr6a() :
 {}
 {
-	( <MINUS> | <PLUS> ) Expr7() Expr6a()
-| 	/* epsilon */ {}
+	(( <TIMES> | <FORWARD_SLASH> | <MOD> ) Expr7() Expr6a()
+| 	/* epsilon */ {} )
 }
 
 void Expr7() : 
 {}
 {
-	LOOKAHEAD(6) <L_PAREN> <ID> [ <L_BRACKET> <R_BRACKET> ] <R_PAREN> <L_PAREN> Expr8() <R_PAREN>
+	/* Might bring up error with no right recursion */
+	LOOKAHEAD(6) <L_PAREN> <ID> [ <L_BRACKET> <R_BRACKET> ] <R_PAREN> <L_PAREN> Expr() <R_PAREN> 
 |   Expr8()
 }
 
@@ -595,8 +604,7 @@ void Expr9() :
 {}
 {
 	Expr10() Expr9a()
-|   <ID> ( <L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> 
-		 | [ <L_BRACKET> Expr() <R_BRACKET> ] ) Expr9a()
+|   <ID> <L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> Expr9a()
 }
 
 void Expr9a() : 
@@ -611,7 +619,6 @@ void Expr9b() :
 {}
 {
 	<L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> Expr9a()
-|   [ <L_BRACKET> Expr() <R_BRACKET> ] Expr9a()
 }
 
 void Expr10() :
