@@ -170,7 +170,7 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
   {
       errorHandler.register(
           errorHandler.LEX_ERROR,
-          Lexer.getCurrFilename(),
+          Parser.getCurrFilename(),
           JavaCharStream.getBeginLine(),
           "Unterminated multi-line comment starting with /*"
       );
@@ -212,7 +212,7 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
     {
         errorHandler.register(
             errorHandler.LEX_ERROR,
-            Lexer.getCurrFilename(),
+            Parser.getCurrFilename(),
             JavaCharStream.getBeginLine(),
             "Unsupported character: " + image.toString()
         );
@@ -254,7 +254,7 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
     {
         errorHandler.register(
             errorHandler.LEX_ERROR,
-            Lexer.getCurrFilename(),
+            Parser.getCurrFilename(),
             JavaCharStream.getBeginLine(),
             "Unterminated string starting with " + image
         );
@@ -268,7 +268,7 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
     {
         errorHandler.register(
             errorHandler.LEX_ERROR,
-            Lexer.getCurrFilename(),
+            Parser.getCurrFilename(),
             JavaCharStream.getBeginLine(),
             "Unterminated string starting with " + image
         );
@@ -278,7 +278,7 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
     {
         errorHandler.register(
             errorHandler.LEX_ERROR,
-            Lexer.getCurrFilename(),
+            Parser.getCurrFilename(),
             JavaCharStream.getBeginLine(),
             "Unterminated string starting with " + image
         );
@@ -288,7 +288,7 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
         {
             errorHandler.register(
                 errorHandler.LEX_ERROR,
-                Lexer.getCurrFilename(),
+                Parser.getCurrFilename(),
                 JavaCharStream.getBeginLine(),
                 "Unterminated string starting with " + image
             );
@@ -298,7 +298,7 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
     {
         errorHandler.register(
             errorHandler.LEX_ERROR,
-            Lexer.getCurrFilename(),
+            Parser.getCurrFilename(),
             JavaCharStream.getBeginLine(),
             "Unterminated string starting with " + image
         );
@@ -308,7 +308,7 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
     {
         errorHandler.register(
             errorHandler.LEX_ERROR,
-            Lexer.getCurrFilename(),
+            Parser.getCurrFilename(),
             JavaCharStream.getBeginLine(),
             "Unterminated string starting with " + image
         );
@@ -318,7 +318,7 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
     {
         errorHandler.register(
             errorHandler.LEX_ERROR,
-            Lexer.getCurrFilename(),
+            Parser.getCurrFilename(),
             JavaCharStream.getBeginLine(),
             "Unterminated string starting with " + image
         );
@@ -328,7 +328,7 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
     {
         errorHandler.register(
             errorHandler.LEX_ERROR,
-            Lexer.getCurrFilename(),
+            Parser.getCurrFilename(),
             JavaCharStream.getBeginLine(),
             "Unterminated string starting with " + image
         );
@@ -344,7 +344,7 @@ TOKEN : /* CONSTANTS */
         if(lexeme > 2147483647L){
             errorHandler.register(
                 errorHandler.LEX_ERROR,
-                Lexer.getCurrFilename(),
+                Parser.getCurrFilename(),
                 JavaCharStream.getBeginLine(),
                 "Integer exceeds maximum value allowed: "+ lexeme
             );
@@ -404,23 +404,222 @@ void Class() :
 void Member() :
 {}
 {
-	Method() | Field()  /* !!! TO DO: This needs to be left factored, but I am not doing this to preserve the naming !!! */
+	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID> ( Method() | Field() )
 }
 
 void Method() :
 {}
 {
-	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID> <L_PAREN> [ Formal() (<COMMA> Formal())* ] <R_PAREN> <L_BRACE> Stmt() <R_BRACE>
+	<L_PAREN> [ Formal() (<COMMA> Formal())* ] <R_PAREN> <L_BRACE> (Stmt())* <R_BRACE>
 }
 
 void Field() :
 {}
 {
-	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID> [ <EQUALS> Expr() ] <SEMICOLON>
+	[ <EQUALS> Expr() ] <SEMICOLON>
 }
 
 void Formal() :
 {}
 {
 	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID>
+}
+
+void Stmt() :
+{}
+{
+    LOOKAHEAD(4)  ExprStmt() | DeclStmt() 
+|   IfStmt() 
+|   WhileStmt() 
+|   ForStmt() 
+|   BreakStmt() 
+|   ReturnStmt() 
+|   BlockStmt()
+}
+
+void ExprStmt() :
+{}
+{
+	Expr() <SEMICOLON>
+}
+
+void DeclStmt() :
+{}
+{
+	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID> <EQUALS> Expr() <SEMICOLON>
+}
+
+void IfStmt() :
+{}
+{
+	<IF> <L_PAREN> Expr() <R_PAREN> Stmt() optionalElse()
+}
+
+void optionalElse() :
+{}
+{
+	<ELSE> Stmt() 
+|   /* epsilon */ {}
+}
+
+void WhileStmt() :
+{}
+{
+	<WHILE> <L_PAREN> Expr() <R_PAREN> Stmt()
+}
+
+void ForStmt() :
+{}
+{
+	<FOR> <L_PAREN> [ Expr() ] <SEMICOLON> [ Expr() ] <SEMICOLON> [ Expr() ] <R_PAREN>
+}
+
+void BreakStmt() :
+{}
+{
+	<BREAK> <SEMICOLON>
+}
+
+void ReturnStmt() :
+{}
+{
+	<RETURN> [ Expr() ] <SEMICOLON>
+}
+
+void BlockStmt() : 
+{}
+{
+	<L_BRACE> (Stmt())* <R_BRACE>
+}
+
+void Expr() : 
+{}
+{   /* !! Did some weird fix, might not work !! */
+	LOOKAHEAD(3) <ID> [ <L_BRACKET> Expr1() <R_BRACKET> ] <EQUALS> Expr() 
+|   Expr1() [ <DOT> <ID> [ <L_BRACKET> Expr1() <R_BRACKET> ] <EQUALS> Expr() ]
+}
+
+void Expr1() :
+{}
+{
+	Expr2() Expr1a()
+}
+
+void Expr1a() :
+{}
+{
+	<OR> Expr2() Expr1a()
+|	/* epsilon */ {}
+}
+
+void Expr2() :
+{}
+{
+	Expr3() Expr2a()
+}
+
+void Expr2a() :
+{}
+{
+	<AND> Expr3() Expr2a()
+|	/* epsilon */ {}
+}
+
+void Expr3() :
+{}
+{
+	Expr4() Expr3a()
+}
+
+void Expr3a() :
+{}
+{
+	( <EQUAL> | <NOT_EQUAL>) Expr4() Expr3a()
+|	/* epsilon */ {}
+}
+
+void Expr4() : 
+{}
+{
+ 	Expr5() Expr4a()
+}
+
+void Expr4a() :
+{}
+{
+	( <L_CARROT> | <LESS_OR_EQUAL> | <R_CARROT> | <GREATER_OR_EQUAL> ) Expr5() Expr4a()
+|   <INSTANCEOF> <ID> [ <L_BRACKET> <R_BRACKET> ]
+|	/* epsilon */ {}
+}
+
+void Expr5() : 
+{}
+{
+	Expr6() Expr5a()
+}
+
+void Expr5a() :
+{}
+{
+	( <MINUS> | <PLUS> ) Expr6() Expr5a()
+| 	/* epsilon */ {}
+}
+
+void Expr6() : 
+{}
+{
+	Expr7() Expr6a()
+}
+
+void Expr6a() :
+{}
+{
+	( <MINUS> | <PLUS> ) Expr7() Expr6a()
+| 	/* epsilon */ {}
+}
+
+void Expr7() : 
+{}
+{
+	LOOKAHEAD(6) <L_PAREN> <ID> [ <L_BRACKET> <R_BRACKET> ] <R_PAREN> <L_PAREN> Expr8() <R_PAREN>
+|   Expr8()
+}
+
+void Expr8() :
+{}
+{
+	( <MINUS> | <NOT> | <INCREMENT> | <DECCREMENT> )? Expr9()
+}
+
+void Expr9() :
+{}
+{
+	Expr10() Expr9a()
+|   <ID> ( <L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> 
+		 | [ <L_BRACKET> Expr() <R_BRACKET> ] ) Expr9a()
+}
+
+void Expr9a() : 
+{}
+{
+	( <INCREMENT> | <DECCREMENT> ) Expr10() Expr9a()
+|   <DOT> <ID> Expr9b()
+|   /* epsilon */ {}
+}
+
+void Expr9b() :
+{}
+{
+	<L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> Expr9a()
+|   [ <L_BRACKET> Expr() <R_BRACKET> ] Expr9a()
+}
+
+void Expr10() :
+{}
+{
+	<L_PAREN> Expr() <R_PAREN>
+|   <NEW> <ID> ( <L_PAREN> <R_PAREN> | <L_BRACKET> Expr() <R_BRACKET> )
+|   <INT_CONST>
+|   <BOOLEAN_CONST>
+|   <STRING_CONST> 
 }
