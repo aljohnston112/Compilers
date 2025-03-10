@@ -496,15 +496,21 @@ void BlockStmt() :
 void Expr() : 
 {}
 {   /* !! This lookahead is the determining factor !! */
- 	LOOKAHEAD(100) <ID> [ <L_BRACKET> Expr() <R_BRACKET> ] <EQUALS> Expr()
+ 	LOOKAHEAD(100) <ID> [ <L_BRACKET> Expr() <R_BRACKET> ] Expra()
 |   Expr1() Expra()
 }
 
 void Expra() :
 {}
 {
-	<DOT> <ID> [ <L_BRACKET> Expr() <R_BRACKET> ] <EQUALS> Expr()
-|   /* epsilon */ {}
+	<DOT> <ID> [ <L_BRACKET> Expr() <R_BRACKET> ] Expra()
+|   Exprb()
+}
+
+void Exprb() :
+{}
+{
+	<EQUALS> Expr()
 }
 
 void Expr1() :
@@ -597,7 +603,8 @@ void Expr7() :
 void Expr8() :
 {}
 {
-	( <MINUS> | <NOT> | <INCREMENT> | <DECCREMENT> )? Expr9()
+	( <MINUS> | <NOT> | <INCREMENT> | <DECCREMENT> ) Expr8()
+|   Expr9()
 }
 
 void Expr9() :
