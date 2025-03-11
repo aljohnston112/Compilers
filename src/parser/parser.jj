@@ -499,7 +499,7 @@ void BlockStmt() :
 void Expr() : 
 {}
 {   
-	Expr1()
+	Expr1() [ <EQUALS> Expr() ]
 }
 
 void Expr1() :
@@ -584,8 +584,7 @@ void Expr6a() :
 void Expr7() : 
 {}
 {
-	/* Might bring up error with no right recursion */
-	LOOKAHEAD(6) <L_PAREN> <ID> [ <L_BRACKET> <R_BRACKET> ] <R_PAREN> <L_PAREN> Expr() <R_PAREN> 
+	LOOKAHEAD(4) <L_PAREN> <ID> [ <L_BRACKET> <R_BRACKET> ] <R_PAREN> <L_PAREN> Expr() <R_PAREN> 
 |   Expr8()
 }
 
@@ -601,7 +600,7 @@ void Expr9() :
 {
 	Expr10() Expr9a()
 |   <ID> ( <L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> Expr9a()
-		| [ <L_BRACKET> Expr() <R_BRACKET> ] ( <EQUALS> Expr() | Expr9a() ) ) 
+		| [ <L_BRACKET> Expr() <R_BRACKET> ] Expr9a() ) 
 }
 
 void Expr9a() : 
@@ -616,7 +615,7 @@ void Expr9b() :
 {}
 {
 	<L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> Expr9a() 
-|   [ <L_BRACKET> Expr() <R_BRACKET> ] ( <EQUALS> Expr() | Expr9a() )
+|   [ <L_BRACKET> Expr() <R_BRACKET> ] Expr9a() 
 }
 
 void Expr10() :

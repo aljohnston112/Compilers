@@ -1,3 +1,0 @@
-#!/bin/sh
-      java -classpath /Users/rogithaluecke/UWOshkosh/431/CompilersA2/src Main $*
-    
