@@ -392,7 +392,8 @@ Precedence (from highest to lowest)
 void Program() : 
 {} 
 { 
-	(Class())+
+	(Class())+ 
+|   <EOF>
 }
 
 void Class() :
@@ -428,7 +429,9 @@ void Formal() :
 void Stmt() :
 {}
 {
-    LOOKAHEAD(4)  ExprStmt() | DeclStmt() 
+	LOOKAHEAD(3)
+    ExprStmt() 
+|   DeclStmt() 
 |   IfStmt() 
 |   WhileStmt() 
 |   ForStmt() 
@@ -495,22 +498,8 @@ void BlockStmt() :
 
 void Expr() : 
 {}
-{   /* !! This lookahead is the determining factor !! */
- 	LOOKAHEAD(100) <ID> [ <L_BRACKET> Expr() <R_BRACKET> ] Expra()
-|   Expr1() Expra()
-}
-
-void Expra() :
-{}
-{
-	<DOT> <ID> [ <L_BRACKET> Expr() <R_BRACKET> ] Expra()
-|   Exprb()
-}
-
-void Exprb() :
-{}
-{
-	<EQUALS> Expr()
+{   
+	Expr1()
 }
 
 void Expr1() :
@@ -611,8 +600,8 @@ void Expr9() :
 {}
 {
 	Expr10() Expr9a()
-|   <ID> ( <L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> 
-		| [ <L_BRACKET> Expr() <R_BRACKET> ] ) Expr9a()
+|   <ID> ( <L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> Expr9a()
+		| [ <L_BRACKET> Expr() <R_BRACKET> ] ( <EQUALS> Expr() | Expr9a() ) ) 
 }
 
 void Expr9a() : 
@@ -626,8 +615,8 @@ void Expr9a() :
 void Expr9b() :
 {}
 {
-	<L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> Expr9a()
-|   [ <L_BRACKET> Expr() <R_BRACKET> ] Expr9a()
+	<L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> Expr9a() 
+|   [ <L_BRACKET> Expr() <R_BRACKET> ] ( <EQUALS> Expr() | Expr9a() )
 }
 
 void Expr10() :
