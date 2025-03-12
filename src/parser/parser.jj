@@ -1,3 +1,10 @@
+/**
+  Worked on by
+  Alex Johnston
+  Landen Hawley
+  and the submitter
+*/
+
 /* Bantam Java Compiler and Language Toolset.
 
    Copyright (C) 2007 by Marc Corliss (corliss@hws.edu) and 
@@ -23,15 +30,9 @@
    PARTICULAR PURPOSE. 
 */
 
-/**
-  Worked on by
-  Alex Johnston
-  Landen Hawley
-  and the submitter
-*/
-
 options {
   JAVA_UNICODE_ESCAPE = true;
+  // DEBUG_LOOKAHEAD = true;
 }
 
 PARSER_BEGIN(Parser)
@@ -58,11 +59,11 @@ PARSER_BEGIN(Parser)
       public Parser(String[] filenames, boolean debug) {
 	  // set debugging flag
 	  this.debug = debug;
-	  
+
 	  // initialize filenames field to parameter filenames
 	  // used later for finding the name of the current file
 	  this.filenames = filenames;
-	  
+
 	  // check that there is at least one specified filename
 	  if (filenames.length == 0)
 	      throw new RuntimeException(
@@ -93,9 +94,9 @@ PARSER_BEGIN(Parser)
 	  jj_initialized_once = true;
 
 	  try { jj_input_stream =
-	              new JavaCharStream(fileReaders[0], null, 1, 1); } 
-	  catch(java.io.UnsupportedEncodingException e) { 
-	      throw new RuntimeException(e); 
+	              new JavaCharStream(fileReaders[0], null, 1, 1); }
+	  catch(java.io.UnsupportedEncodingException e) {
+	      throw new RuntimeException(e);
 	  }
 
 	  ReInit(fileReaders[0]);
@@ -126,7 +127,7 @@ PARSER_BEGIN(Parser)
 		  int index = message.indexOf(": ");
 		  message = message.substring(index+2,message.length());
 		  errorHandler.register(
-		          errorHandler.PARSE_ERROR, filenames[fileCnt], 
+		          errorHandler.PARSE_ERROR, filenames[fileCnt],
 			  JavaCharStream.getBeginLine(), message);
 	      }
 	  }
@@ -155,25 +156,32 @@ TOKEN_MGR_DECLS :
 
 
 
+/******************************************/
+/* copy your lexer rules from A1 below... */
+/******************************************/
 SKIP :
 {
-    < " " | "\t" | "\n" | "\r" | "\f" >
-|
-      //Single line comment
-      < ("//")(~["\n"])* >
-|
-      // Multiline comment
-      < ("/*")(["*"](~["/"]) | ~["*"])*("*/") >
-
+  <   " "
+    |
+      "\t"
+    |
+      "\n"
+    |
+      "\r"
+    |
+      "\f"
+    |
+      ("//")(~["\n"])*|(("/*")((~["*"])*|("*")(~["/"]))*("*/"))
+  >
 }
 
 TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
 {
-    < BREAK: "break" >
+  < BREAK: "break" >
 |
-    < CLASS: "class" >
+  < CLASS: "class" >
 |
-    < COMMENT_START: "/*" >
+  < COMMENT_START: "/*" >
   {
       errorHandler.register(
           errorHandler.LEX_ERROR,
@@ -183,168 +191,205 @@ TOKEN : /* KEYWORDS and SPECIAL SYMBOLS */
       );
   }
 |
-    < ELSE: "else" >
+  < ELSE: "else" >
 |
-    < EXTENDS: "extends" >
+  < EXTENDS: "extends" >
 |
-    < FOR: "for" >
+  < FOR: "for" >
 |
-    < IF: "if" >
+  < IF: "if" >
 |
-    < INSTANCEOF: "instanceof" >
+  < INSTANCEOF: "instanceof" >
 |
-    < NEW: "new" >
+  < NEW: "new" >
 |
-    < RETURN: "return" >
+  < RETURN: "return" >
 |
-    < WHILE: "while" >
+  < WHILE: "while" >
 |
-    < L_BRACE: "{" >
+  < L_BRACE: "{" >
 |
-    < R_BRACE: "}" >
+  < R_BRACE: "}" >
 |
-    < L_BRACKET: "[" >
+  < L_BRACKET: "[" >
 |
-    < R_BRACKET: "]" >
+  < R_BRACKET: "]" >
 |
-    < L_CARROT: "<" >
+  < LESS_THAN: "<" >
 |
-    < R_CARROT: ">" >
+  < GREATER_THAN: ">" >
 |
-    < L_PAREN: "(" >
+  < L_PAREN: "(" >
 |
-    < R_PAREN: ")" >
+  < R_PAREN: ")" >
 |
-    < L_AND: "&" >
-    {
+  < AT: "@" > {
         errorHandler.register(
             errorHandler.LEX_ERROR,
             Parser.getCurrFilename(),
             JavaCharStream.getBeginLine(),
             "Unsupported character: " + image.toString()
         );
-    }
+  }
 |
-    < AND: "&&" >
+  < HASH: "#" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    < COMMA: "," >
+  < DOLLAR: "$" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    <DECCREMENT: "--" >
+  < HAT: "^" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    < DOT: "." >
+  < QUESTION_MARK: "?" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    < EQUALS: "=" >
+  < BACKTICK: "`" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    < FORWARD_SLASH: "/" >
+  < TILDE: "~" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    <INCREMENT: "++" >
+  < BACKSLASH: "\\" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    < LESS_OR_EQUAL: "<=" >
+  < AMPERSAND: "&" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    < GREATER_OR_EQUAL: ">=" >
+  < PIPE: "|" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    < MINUS: "-" >
+  < COLON: ":" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    < NOT: "!" >
+  < UNDERSCORE: "_" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    < EQUAL: "==" >
+  < SINGLE_QUOTE: "'" > {
+        errorHandler.register(
+            errorHandler.LEX_ERROR,
+            Parser.getCurrFilename(),
+            JavaCharStream.getBeginLine(),
+            "Unsupported character: " + image.toString()
+        );
+  }
 |
-    <MOD: "%" >
+  < AND: "&&" >
 |
-    < NOT_EQUAL: "!=" >
+  < COMMA: "," >
 |
-    < OR: "||" >
+  <DECREMENT: "--" >
 |
-    < PLUS: "+" >
+  < DOT: "." >
 |
-    < QUOTE: "\"" >
+  < EQUALS: "=" >
+|
+  < DIVIDE: "/" >
+|
+  <INCREMENT: "++" >
+|
+  < LESS_OR_EQUAL: "<=" >
+|
+  < GREATER_OR_EQUAL: ">=" >
+|
+  < MINUS: "-" >
+|
+  < NOT: "!" >
+|
+  < EQUAL: "==" >
+|
+  <MOD: "%" >
+|
+  < NOT_EQUAL: "!=" >
+|
+  < OR: "||" >
+|
+  < PLUS: "+" >
+|
+  < QUOTE: "\"" >
     {
         errorHandler.register(
             errorHandler.LEX_ERROR,
             Parser.getCurrFilename(),
             JavaCharStream.getBeginLine(),
-            "Unterminated string starting with " + image
+            "Unterminated string starting with \""
         );
     }
 |
-    < SEMICOLON: ";" >
+  < SEMICOLON: ";" >
 |
-    < TIMES: "*" >
-|
-    < AT: "@" >
-    {
-        errorHandler.register(
-            errorHandler.LEX_ERROR,
-            Parser.getCurrFilename(),
-            JavaCharStream.getBeginLine(),
-            "Unterminated string starting with " + image
-        );
-    }
-|
-    < HASH: "#" >
-    {
-        errorHandler.register(
-            errorHandler.LEX_ERROR,
-            Parser.getCurrFilename(),
-            JavaCharStream.getBeginLine(),
-            "Unterminated string starting with " + image
-        );
-    }
-|
-    < QUESTION_MARK: "?" >
-        {
-            errorHandler.register(
-                errorHandler.LEX_ERROR,
-                Parser.getCurrFilename(),
-                JavaCharStream.getBeginLine(),
-                "Unterminated string starting with " + image
-            );
-        }
-|
-    < BACKTICK: "`" >
-    {
-        errorHandler.register(
-            errorHandler.LEX_ERROR,
-            Parser.getCurrFilename(),
-            JavaCharStream.getBeginLine(),
-            "Unterminated string starting with " + image
-        );
-    }
-|
-    < TILDE: "~" >
-    {
-        errorHandler.register(
-            errorHandler.LEX_ERROR,
-            Parser.getCurrFilename(),
-            JavaCharStream.getBeginLine(),
-            "Unterminated string starting with " + image
-        );
-    }
-|
-    < DOLLAR: "$" >
-    {
-        errorHandler.register(
-            errorHandler.LEX_ERROR,
-            Parser.getCurrFilename(),
-            JavaCharStream.getBeginLine(),
-            "Unterminated string starting with " + image
-        );
-    }
-|
-    < BACKSLASH: "\\" >
-    {
-        errorHandler.register(
-            errorHandler.LEX_ERROR,
-            Parser.getCurrFilename(),
-            JavaCharStream.getBeginLine(),
-            "Unterminated string starting with " + image
-        );
-    }
+  < TIMES: "*" >
 }
 
 TOKEN : /* CONSTANTS */
 {
-    < INT_CONST: (["0"-"9"])+ >
+  < INT_CONST: (["0"-"9"])+ >
     {
         String intString = image.toString();
         long lexeme = Long.valueOf(intString);
@@ -358,16 +403,15 @@ TOKEN : /* CONSTANTS */
         }
     }
 |
-    < BOOLEAN_CONST: ("true"|"false") >
+  < BOOLEAN_CONST: ("true")|("false") >
 |
   < STRING_CONST: ("\"")((~["\""])|(~["\\"])("\\")("\""))*("\"") >
 }
 
 TOKEN : /* IDs */
 {
-    < ID: ["a"-"z", "A"-"Z"](["a"-"z", "A"-"Z", "0"-"9", "_"])* >
+  < ID: (["a"-"z"]|["A"-"Z"])(["a"-"z"]|["A"-"Z"]|["0"-"9"]|("_"))* >
 }
-
 
 <*>
 TOKEN : /* EOF */
@@ -379,7 +423,7 @@ TOKEN : /* EOF */
 /* Add your grammar rules below ...       */
 /******************************************/
 
-/* 
+/*
 
 Precedence (from highest to lowest)
 10  new  ()
@@ -396,246 +440,368 @@ Precedence (from highest to lowest)
 
 */
 
-void Program() : 
-{} 
-{ 
-	(Class())+ 
-|   <EOF>
-}
-
-void Class() :
+void Program() :
 {}
 {
-	<CLASS> <ID> [ <EXTENDS> <ID> ] <L_BRACE> (Member())* <R_BRACE>
+    (Class())+ <EOF>
 }
 
-void Member() :
+void Class():
 {}
 {
-	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID> ( Method() | Field() )
+    <CLASS> <ID> [ <EXTENDS> <ID> ] <L_BRACE> (Member())* <R_BRACE>
 }
 
-void Method() :
+void Member():
 {}
 {
-	<L_PAREN> [ Formal() (<COMMA> Formal())* ] <R_PAREN> 
-	<L_BRACE> (Stmt())* <R_BRACE>
+    <ID> OptionalBracket() <ID> (Method() | Field())
 }
 
-void Field() :
+void Method():
 {}
 {
-	[ <EQUALS> Expr() ] <SEMICOLON>
+    <L_PAREN> [Formal() (<COMMA> Formal())*] <R_PAREN>
+    <L_BRACE> (Stmt())* <R_BRACE>
 }
 
-void Formal() :
+void Field():
 {}
 {
-	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID>
+    [<EQUALS> Expr()] <SEMICOLON>
 }
 
-void Stmt() :
+void Formal():
 {}
 {
-	LOOKAHEAD(3)
-    ExprStmt() 
-|   DeclStmt() 
-|   IfStmt() 
-|   WhileStmt() 
-|   ForStmt() 
-|   BreakStmt() 
-|   ReturnStmt() 
-|   BlockStmt()
+    <ID> OptionalBracket() <ID>
 }
 
-void ExprStmt() :
+void Stmt():
 {}
 {
-	Expr() <SEMICOLON>
+    (LOOKAHEAD(4)
+        ExprStmt() |
+        DeclStmt())
+    | IfStmt()
+    | WhileStmt()
+    | ForStmt()
+    | BreakStmt()
+    | ReturnStmt()
+    | BlockStmt()
 }
 
-void DeclStmt() :
+void ExprStmt():
 {}
 {
-	<ID> [ <L_BRACKET> <R_BRACKET> ] <ID> <EQUALS> Expr() <SEMICOLON>
+    Expr() <SEMICOLON>
 }
 
-
-void IfStmt() :
+void DeclStmt():
 {}
 {
-	<IF> <L_PAREN> Expr() <R_PAREN> Stmt() optionalElse()
+    <ID> OptionalBracket() <ID> <EQUALS> Expr() <SEMICOLON>
 }
 
-void optionalElse() :
+void IfStmt():
 {}
 {
-	<ELSE> Stmt() 
-|   /* epsilon */ {}
+    <IF> <L_PAREN> Expr() <R_PAREN> Stmt() ((<ELSE> Stmt()) | {})
 }
 
-void WhileStmt() :
+void WhileStmt():
 {}
 {
-	<WHILE> <L_PAREN> Expr() <R_PAREN> Stmt()
+    <WHILE> <L_PAREN> Expr() <R_PAREN> Stmt()
 }
 
-void ForStmt() :
+void ForStmt():
 {}
 {
-	<FOR> <L_PAREN> [ Expr() ] <SEMICOLON> [ Expr() ] <SEMICOLON> [ Expr() ]
-		  <R_PAREN>
+    <FOR> <L_PAREN>
+    [Expr()] <SEMICOLON> [Expr()] <SEMICOLON> [Expr()]
+    <R_PAREN> Stmt()
 }
 
-void BreakStmt() :
+void BreakStmt():
 {}
 {
-	<BREAK> <SEMICOLON>
+    <BREAK> <SEMICOLON>
 }
 
-void ReturnStmt() :
+void ReturnStmt():
 {}
 {
-	<RETURN> [ Expr() ] <SEMICOLON>
+    <RETURN> [Expr()] <SEMICOLON>
 }
 
-void BlockStmt() : 
+void BlockStmt():
 {}
 {
-	<L_BRACE> (Stmt())* <R_BRACE>
+    <L_BRACE> (Stmt())* <R_BRACE>
 }
 
-void Expr() : 
-{}
-{   
-	Expr1() [ <EQUALS> Expr() ]
-}
-
-void Expr1() :
+void Expr():
 {}
 {
-	Expr2() Expr1a()
+    Expr0()
 }
 
-void Expr1a() :
+void Expr0():
 {}
 {
-	<OR> Expr2() Expr1a()
-|	/* epsilon */ {}
+    Expr1() [AssignExpr()]
 }
 
-void Expr2() :
+void Expr1():
 {}
 {
-	Expr3() Expr2a()
+    Expr2() Expr1a()
 }
 
-void Expr2a() :
+void Expr1a():
 {}
 {
-	<AND> Expr3() Expr2a()
-|	/* epsilon */ {}
+    [BinaryLogicExpr2() Expr1a()]
 }
 
-void Expr3() :
+void Expr2():
 {}
 {
-	Expr4() Expr3a()
+    Expr3() Expr2a()
 }
 
-void Expr3a() :
+void Expr2a():
 {}
 {
-	( <EQUAL> | <NOT_EQUAL>) Expr4() Expr3a()
-|	/* epsilon */ {}
+    [BinaryLogicExpr1() Expr2a()]
 }
 
-void Expr4() : 
+
+void Expr3():
 {}
 {
- 	Expr5() Expr4a()
+    Expr4() Expr3a()
 }
 
-void Expr4a() :
+void Expr3a():
 {}
 {
-	( <L_CARROT> | <LESS_OR_EQUAL> | <R_CARROT> | <GREATER_OR_EQUAL> ) 
-	  Expr5() Expr4a()
-
-|   <INSTANCEOF> <ID> [ <L_BRACKET> <R_BRACKET> ]
-|	/* epsilon */ {}
+    [BinaryCompExpr2() Expr3a()]
 }
 
-void Expr5() : 
+void Expr4():
 {}
 {
-	Expr6() Expr5a()
+    Expr5() Expr4a()
 }
 
-void Expr5a() :
+void Expr4a():
 {}
 {
-	( <MINUS> | <PLUS> ) Expr6() Expr5a()
-| 	/* epsilon */ {}
+    [   (   BinaryCompExpr1()
+          | InstanceofExpr()
+        )
+        Expr4a()
+    ]
 }
 
-void Expr6() : 
+void Expr5():
 {}
 {
-	Expr7() Expr6a()
+    Expr6() Expr5a()
 }
 
-void Expr6a() :
+void Expr5a():
 {}
 {
-	(( <TIMES> | <FORWARD_SLASH> | <MOD> ) Expr7() Expr6a()
-| 	/* epsilon */ {} )
+    [BinaryArithExpr1() Expr5a()]
 }
 
-void Expr7() : 
+void Expr6():
 {}
 {
-	LOOKAHEAD(4) <L_PAREN> <ID> [ <L_BRACKET> <R_BRACKET> ] <R_PAREN> 
-				 <L_PAREN> Expr() <R_PAREN>
-|   Expr8()
+    Expr7() Expr6a()
 }
 
-void Expr8() :
+void Expr6a():
 {}
 {
-	( <MINUS> | <NOT> | <INCREMENT> | <DECCREMENT> ) Expr8()
-|   Expr9()
+    [BinaryArithExpr2() Expr6a()]
 }
 
-void Expr9() :
-{}
+void Expr7():{}
 {
-	Expr10() Expr9a()
-|   <ID> ( <L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> Expr9a()
-		| [ <L_BRACKET> Expr() <R_BRACKET> ] Expr9a() ) 
+    (   LOOKAHEAD(4)
+        CastExpr()
+      | Expr8()
+    )
 }
 
-void Expr9a() : 
+void Expr8():
 {}
 {
-	( <INCREMENT> | <DECCREMENT> ) Expr9a()
-|   <DOT> <ID> Expr9b()
-|   /* epsilon */ {}
+    UnaryNotExpr()
+  | UnaryNegExpr()
+  | UnaryIncrExpr1()
+  | UnaryDecrExpr1()
+  | Expr9()
 }
 
-void Expr9b() :
+
+void Expr9():
 {}
 {
-	<L_PAREN> [ Expr() (<COMMA> Expr())* ] <R_PAREN> Expr9a() 
-|   [ <L_BRACKET> Expr() <R_BRACKET> ] Expr9a() 
+    (Expr10() Expr9a())
+  | Expr9b()
 }
 
-void Expr10() :
+void Expr9a():
 {}
 {
-	<L_PAREN> Expr() <R_PAREN>
-|   <NEW> <ID> ( <L_PAREN> <R_PAREN> | <L_BRACKET> Expr() <R_BRACKET> )
-|   <INT_CONST>
-|   <BOOLEAN_CONST>
-|   <STRING_CONST> 
+    [
+        (   <DOT> <ID> DispatchExpr()
+          | UnaryIncrExpr2()
+          | UnaryDecrExpr2()
+        ) Expr9a()
+    ]
 }
+
+void Expr9b(): {} {
+    <ID> DispatchExpr() Expr9a()
+}
+
+void Expr10():
+{}
+{
+    (<L_PAREN> Expr() <R_PAREN>)
+  | NewExpr()
+  | ConstExpr()
+}
+
+void AssignExpr():
+{}
+{
+    <EQUALS> Expr()
+}
+
+void DispatchExpr():
+{}
+{
+    (<L_PAREN> [Expr() (<COMMA> Expr())*] <R_PAREN>)
+  | VarExpr()
+}
+
+void NewExpr():
+{}
+{
+    <NEW> <ID> (   (<L_PAREN> <R_PAREN>)
+                 | (<L_BRACKET> Expr() <R_BRACKET>)
+               )
+}
+
+void InstanceofExpr():
+{}
+{
+    <INSTANCEOF> <ID> OptionalBracket()
+}
+
+void CastExpr():
+{}
+{
+    <L_PAREN> <ID> OptionalBracket() <R_PAREN> <L_PAREN> Expr() <R_PAREN>
+}
+
+
+void ConstExpr():
+{}
+{
+   <INT_CONST>
+ | <BOOLEAN_CONST>
+ | <STRING_CONST>
+}
+
+void BinaryArithExpr1():
+{}
+{
+    (   <PLUS>
+      | <MINUS>
+    ) Expr6()
+}
+
+void BinaryArithExpr2():
+{}
+{
+    (   <TIMES>
+      | <DIVIDE>
+      | <MOD>
+    ) Expr7()
+}
+
+void BinaryCompExpr1():
+{}
+{
+    (   <LESS_THAN>
+      | <LESS_OR_EQUAL>
+      | <GREATER_THAN>
+      | <GREATER_OR_EQUAL>
+    ) Expr5()
+}
+
+void BinaryCompExpr2():
+{}
+{
+    (   <EQUAL>
+      | <NOT_EQUAL>
+    ) Expr4()
+}
+
+void BinaryLogicExpr1():{}
+{
+    <AND> Expr3()
+}
+
+void BinaryLogicExpr2():{}
+{
+    <OR> Expr2()
+}
+
+void UnaryNegExpr():{}
+{
+    <MINUS> Expr8()
+}
+
+void UnaryNotExpr():{}
+{
+    <NOT> Expr8()
+}
+
+void UnaryIncrExpr1():{}
+{
+    <INCREMENT> Expr8()
+}
+
+void UnaryIncrExpr2():{}
+{
+    <INCREMENT>
+}
+
+void UnaryDecrExpr1():{}
+{
+    <DECREMENT> Expr8()
+}
+
+void UnaryDecrExpr2():{}
+{
+    <DECREMENT>
+}
+
+void VarExpr():{}
+{
+     [<L_BRACKET> Expr() <R_BRACKET>]
+}
+
+void OptionalBracket():{} {
+    [<L_BRACKET> <R_BRACKET>]
+}
+
