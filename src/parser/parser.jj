@@ -1,10 +1,3 @@
-/**
-  Worked on by
-  Alex Johnston
-  Landen Hawley
-  and the submitter
-*/
-
 /* Bantam Java Compiler and Language Toolset.
 
    Copyright (C) 2007 by Marc Corliss (corliss@hws.edu) and 
@@ -32,121 +25,117 @@
 
 options {
   JAVA_UNICODE_ESCAPE = true;
-  // DEBUG_LOOKAHEAD = true;
 }
 
 PARSER_BEGIN(Parser)
   package parser;
 
-  import util.*;
-  import java.util.Stack;
-  import java.util.Iterator;
+import ast.*;
+import util.ErrorHandler;
+import java.util.ArrayList;import java.util.Stack;
+import java.util.Iterator;
 
-  /** A class for performing syntactic analysis
-   * */
-  public class Parser {
-      /** Maximum string size allowed */
-      public static final int MAX_STRING_SIZE = 5000;
-      /** Is debugging enabled? */
-      private static boolean debug = false;
-      /** Filenames of source files */
-      private static String[] filenames = null;
-      /** Input streams of source files */
-      private static java.io.FileInputStream[] fileReaders = null;
-      /** Current file number (index into filenames and fileReaders) */
-      private static int fileCnt = 0;
+/** A class for performing syntactic analysis
+ * */
+public class Parser {
+    /** Maximum string size allowed */
+    public static final int MAX_STRING_SIZE = 5000;
+    /** Is debugging enabled? */
+    private static boolean debug = false;
+    /** Filenames of source files */
+    private static String[] filenames = null;
+    /** Input streams of source files */
+    private static java.io.FileInputStream[] fileReaders = null;
+    /** Current file number (index into filenames and fileReaders) */
+    private static int fileCnt = 0;
 
-      public Parser(String[] filenames, boolean debug) {
-	  // set debugging flag
-	  this.debug = debug;
+    public Parser(String[] filenames, boolean debug) {
+ // set debugging flag
+ this.debug = debug;
 
-	  // initialize filenames field to parameter filenames
-	  // used later for finding the name of the current file
-	  this.filenames = filenames;
+ // initialize filenames field to parameter filenames
+ // used later for finding the name of the current file
+ this.filenames = filenames;
 
-	  // check that there is at least one specified filename
-	  if (filenames.length == 0)
-	      throw new RuntimeException(
-	             "Must specify at least one filename to scan");
-	  // must initialize readers for each file (FileInputStream)
-	  fileReaders = new java.io.FileInputStream[filenames.length];
-	  for (int i = 0; i < filenames.length; i++) {
-	      // try...catch checks if file is found
-	      try {
-		  // create the ith file reader
-		  fileReaders[i] = new java.io.FileInputStream(filenames[i]);
-	      }
-	      catch(java.io.FileNotFoundException e) {
-		  // if file not found then report an error and exit
-		  System.err.println("Error: file '" +
-		                     filenames[i] + "' not found");
-		  System.exit(1);
-	      }
-	  }
+ // check that there is at least one specified filename
+ if (filenames.length == 0)
+     throw new RuntimeException(
+            "Must specify at least one filename to scan");
+ // must initialize readers for each file (FileInputStream)
+ fileReaders = new java.io.FileInputStream[filenames.length];
+ for (int i = 0; i < filenames.length; i++) {
+     // try...catch checks if file is found
+     try {
+  // create the ith file reader
+  fileReaders[i] = new java.io.FileInputStream(filenames[i]);
+     }
+     catch(java.io.FileNotFoundException e) {
+  // if file not found then report an error and exit
+  System.err.println("Error: file '" +
+                     filenames[i] + "' not found");
+  System.exit(1);
+     }
+ }
 
-	  if (jj_initialized_once) {
-	      System.out.println(
-              "ERROR: Second call to constructor of static parser.  You must" +
-	      "       either use ReInit() or set the JavaCC option STATIC to " +
-	      "false       during parser generation.");
-	      throw new Error();
-	  }
-	  jj_initialized_once = true;
+ if (jj_initialized_once) {
+     System.out.println(
+            "ERROR: Second call to constructor of static parser.  You must" +
+     "       either use ReInit() or set the JavaCC option STATIC to " +
+     "false       during parser generation.");
+     throw new Error();
+ }
+ jj_initialized_once = true;
 
-	  try { jj_input_stream =
-	              new JavaCharStream(fileReaders[0], null, 1, 1); }
-	  catch(java.io.UnsupportedEncodingException e) {
-	      throw new RuntimeException(e);
-	  }
+ try { jj_input_stream =
+             new JavaCharStream(fileReaders[0], null, 1, 1); }
+ catch(java.io.UnsupportedEncodingException e) {
+     throw new RuntimeException(e);
+ }
 
-	  ReInit(fileReaders[0]);
-      }
+ ReInit(fileReaders[0]);
+    }
 
-      /** Parse program
-        * @return parsed program as an AST (abstract syntax tree)
-        * */
-      public boolean parse() {
-	  // initialize the error handler and class list
-	  ErrorHandler errorHandler = new ErrorHandler();
+    /** Parse the program
+      * @return parsed program as an AST (abstract syntax tree)
+      * */
+    public Program parse() {
+ // initialize the error handler and class list
+ ErrorHandler errorHandler = new ErrorHandler();
+ ClassList classList = new ClassList(0);
 
-	  // loop over the files
-	  for (fileCnt = 0; fileCnt < fileReaders.length; fileCnt++) {
-	      try {
-		  if (fileCnt > 0)
-		           jj_input_stream.ReInit(fileReaders[fileCnt], 1, 1);
+ // loop over the files
+ for (fileCnt = 0; fileCnt < fileReaders.length; fileCnt++) {
+     try {
+  if (fileCnt > 0)
+        jj_input_stream.ReInit(fileReaders[fileCnt], 1, 1);
+  Program p = Parser.Program();
 
-		  Parser.Program();
+  for (Iterator iter = p.getClassList().getIterator();
+       iter.hasNext();
+      )
+     classList.addElement((Class_)iter.next());
+     }
+     catch(ParseException e) {
+  String message = e.toString();
+  int index = message.indexOf(": ");
+  message = message.substring(index+2,message.length());
+  errorHandler.register(
+       errorHandler.PARSE_ERROR, filenames[fileCnt],
+       JavaCharStream.getBeginLine(), message);
+     }
+ }
 
-		  System.out.println( filenames[fileCnt] +
-		                      " is syntactically correct.");
+ errorHandler.checkErrors();
 
-	      }
-	      catch(ParseException e) {
+ return new Program(0, classList);
+    }
 
-		  String message = e.toString();
-		  int index = message.indexOf(": ");
-		  message = message.substring(index+2,message.length());
-		  errorHandler.register(
-		          errorHandler.PARSE_ERROR, filenames[fileCnt],
-			  JavaCharStream.getBeginLine(), message);
-	      }
-	  }
-	  errorHandler.checkErrors();
-
-	  return true;
-      }
-
-      /** Get the filename of the file currently being scanned
-        * */
-      public static String getCurrFilename() {
-	  return filenames[fileCnt];
-      }
-
-  }
+    /** Get the filename of the file currently being scanned */
+    public static String getCurrFilename() {
+        return filenames[fileCnt];
+    }
+}
 PARSER_END(Parser)
-
-
-
 
 TOKEN_MGR_DECLS :
 {
@@ -154,11 +143,10 @@ TOKEN_MGR_DECLS :
     private static ErrorHandler errorHandler = new ErrorHandler();
 }
 
-
-
 /******************************************/
 /* copy your lexer rules from A1 below... */
 /******************************************/
+
 SKIP :
 {
   <   " "
@@ -420,10 +408,11 @@ TOKEN : /* EOF */
 }
 
 /******************************************/
-/* Add your grammar rules below ...       */
+/* Add your grammar rules with annotations
+   below ...                              */
 /******************************************/
 
-/*
+/* 
 
 Precedence (from highest to lowest)
 10  new  ()
@@ -440,29 +429,125 @@ Precedence (from highest to lowest)
 
 */
 
-void Program() :
-{}
+Program Program() :
+{   ClassList classList = new ClassList(JavaCharStream.getBeginLine());
+    Class_ class_;
+}
 {
-    (Class())+ <EOF>
+    (   class_ = Class()
+            { classList.addElement(class_); }
+    )+ <EOF>
+        {   return new Program(
+                JavaCharStream.getBeginLine(),
+                classList
+            );
+         }
+  | <EOF>
+        {   return new Program(
+                JavaCharStream.getBeginLine(),
+                new ClassList(JavaCharStream.getBeginLine())
+            );
+        }
 }
 
-void Class():
-{}
+Class_ Class():
+{    String[] splitFileName = getCurrFilename().split("/");
+     String filename = splitFileName[splitFileName.length - 1];
+     int classStartLine;
+     Token classNameToken;
+     Token parentToken;
+     String className;
+     String parent = null;
+     Member member;
+}
 {
-    <CLASS> <ID> [ <EXTENDS> <ID> ] <L_BRACE> (Member())* <R_BRACE>
+    <CLASS>
+        { classStartLine = JavaCharStream.getBeginLine(); }
+    classNameToken = <ID>
+        { className = classNameToken.image; }
+    [   <EXTENDS>
+        parentToken = <ID>
+            { parent = parentToken.image; }
+    ]
+    <L_BRACE>
+        {   MemberList memberList = new MemberList(
+               JavaCharStream.getBeginLine()
+           );
+        }
+    (   member = Member()
+            { memberList.addElement(member); }
+    )* <R_BRACE>
+        {   if(parent == null){
+             parent = "Object";
+            }
+            return new Class_(
+                classStartLine,
+                filename,
+                className,
+                parent,
+                memberList
+            );
+        }
 }
 
-void Member():
-{}
+Member Member():
+{   int methodStartLine;
+    Method method;
+    Token firstIdToken;
+    Token secondIdToken;
+    String firstId;
+    String secondId;
+    Method m;
+}
 {
-    <ID> OptionalBracket() <ID> (Method() | Field())
+    firstIdToken = <ID>
+        {   methodStartLine = JavaCharStream.getBeginLine();
+            firstId =  firstIdToken.image; }
+    OptionalBracket()
+    secondIdToken = <ID>
+        { secondId = secondIdToken.image; }
+    (   m = Method()
+            {   return method = new Method(
+                    methodStartLine,
+                    firstId,
+                    secondId,
+                    m.getFormalList(),
+                    m.getStmtList()
+                );
+            }
+      | Field()
+    )
 }
 
-void Method():
-{}
+Method Method():
+{   Formal formal;
+    Stmt statement;
+}
 {
-    <L_PAREN> [Formal() (<COMMA> Formal())*] <R_PAREN>
-    <L_BRACE> (Stmt())* <R_BRACE>
+    <L_PAREN>
+        { FormalList formalList = new FormalList(JavaCharStream.getBeginLine()); }
+    [   formal = Formal()
+            { formalList.addElement(formal); }
+        (   <COMMA>
+            formal = Formal()
+                { formalList.addElement(formal); }
+        )*
+    ]
+    <R_PAREN>
+    <L_BRACE>
+        { StmtList stmtList = new StmtList(JavaCharStream.getBeginLine()); }
+    (   statement = Stmt()
+            { stmtList.addElement(statement); }
+    )*
+    <R_BRACE>
+        {    return new Method(
+                 JavaCharStream.getBeginLine(),
+                 null,
+                 null,
+                 formalList,
+                 stmtList
+             );
+        }
 }
 
 void Field():
@@ -471,24 +556,43 @@ void Field():
     [<EQUALS> Expr()] <SEMICOLON>
 }
 
-void Formal():
-{}
+Formal Formal():
 {
-    <ID> OptionalBracket() <ID>
+    Token typeToken;
+    Token nameToken;
+    String type;
+    String name;
+    Formal formal;
+}
+{
+    typeToken = <ID>
+        { type = typeToken.image; }
+    OptionalBracket()
+    nameToken = <ID>
+        {
+            name = nameToken.image;
+            formal = new Formal(
+                JavaCharStream.getBeginLine(),
+                type,
+                name
+            );
+            return formal;
+        }
 }
 
-void Stmt():
-{}
+Stmt Stmt():
+{   Stmt stmt = null; }
 {
-    (LOOKAHEAD(4)
+    ((LOOKAHEAD(4)
         ExprStmt() |
         DeclStmt())
     | IfStmt()
     | WhileStmt()
     | ForStmt()
     | BreakStmt()
-    | ReturnStmt()
-    | BlockStmt()
+    | stmt = ReturnStmt()
+    | BlockStmt())
+          { return stmt; }
 }
 
 void ExprStmt():
@@ -529,10 +633,17 @@ void BreakStmt():
     <BREAK> <SEMICOLON>
 }
 
-void ReturnStmt():
-{}
+ReturnStmt ReturnStmt():
+{ int returnStartLine = JavaCharStream.getBeginLine(); }
 {
-    <RETURN> [Expr()] <SEMICOLON>
+    <RETURN>
+    [Expr()]
+    <SEMICOLON>
+        {   return new ReturnStmt(
+                returnStartLine,
+                null
+            );
+        }
 }
 
 void BlockStmt():
@@ -804,4 +915,3 @@ void VarExpr():{}
 void OptionalBracket():{} {
     [<L_BRACKET> <R_BRACKET>]
 }
-

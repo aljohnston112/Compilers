@@ -24,6 +24,8 @@
 */
 
 import parser.*;
+import ast.*;
+import visitor.*;
 import java.io.*;
 
 /** Main class that runs the Bantam compiler
@@ -72,9 +74,9 @@ public class Main {
 		// if we get to here then we have an illegal argument
 		// (we treat this as a bad input file name)
 		System.err.println(
-		       "Usage error: bad input file name: " + args[i]);
+			    "Usage error: bad input file name: " + args[i]);
 		System.err.println(
-			"             file names must end with '.btm'");
+			    "             file names must end with '.btm'");
 		showHelp();
 	    }
 	}
@@ -85,8 +87,7 @@ public class Main {
 	    showHelp();
 	}
 
-	// finally, resize inFiles to the number of specified input
-	// files (i.e., cnt)
+	// finally, resize inFiles to the # of specified input files (i.e., cnt)
 	String[] tmp = inFiles;
 	inFiles = new String[cnt];
 	for (int i = 0; i < cnt; i++)
@@ -94,24 +95,31 @@ public class Main {
     }
 
     /** Main method, which drives compilation
-      * builds and runs each phase of the compiler
+      * builds and runs each phase of the compiler (stops at parsing for A3)
       * @param args list of commandline arguments 
       * */
     public static void main(String [] args) {
-
+	// process flags
 	processFlags(args);
  
 	try 
 	{
-	    // parsing only for now
-	    Parser parser = new Parser(inFiles, false);
-	    parser.parse();
+	    // parsing: assignment 3
+	    Parser parser = new Parser(inFiles, true);
+	    Program program = parser.parse();
+
+	    PrintVisitor visitor = 
+		new PrintVisitor(/*start at indent 0*/ 0, 
+				 /*increment by 4 each indent level*/ 4);
+		visitor.visit(program);
+		System.exit(0);
+	   
 	}
     
 	catch (Exception e) {
 	    e.printStackTrace();
 	    System.err.println(
-		   "Internal error within compiler: stopping compilation");
+		    "Internal error within compiler: stopping compilation");
 	    System.exit(1);
 	}
     }

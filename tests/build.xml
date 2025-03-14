@@ -38,10 +38,18 @@
   <target name="compile">   
 
     <echo message="Parsing ${M}" />
-    <exec executable="${BTMC}">
+
+    <exec executable="${BTMC}" output="${M}.ast">
       <arg value="${M}"/>
       <arg line ="${A}"/>
     </exec>      
+
+    <exec executable="diff" output="${M}.diff">
+      <arg value="${M}.ast.ref"/>
+      <arg value="${M}.ast"/>
+    </exec>
+
+
   </target>
 
   <!-- compile ALL Bantam Java programs -->
@@ -432,6 +440,8 @@
       <fileset dir ="." defaultexcludes="no">
 	<include name="*~"/>
 	<include name="*#*"/>
+	<include name="**.ast"/>
+	<include name="**.diff"/>	
       </fileset>
     </delete>
   </target>

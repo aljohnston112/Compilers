@@ -23,7 +23,7 @@
 
   <target name="build-parser">
     <javacc target="${PSRC}" outputdirectory="${PPKG}" 
-	    javacchome="${JAVACC}" debugparser="false"/>
+	    javacchome="${JAVACC}" />
   </target>
 
   <target name="build-compiler" depends="build-parser">
