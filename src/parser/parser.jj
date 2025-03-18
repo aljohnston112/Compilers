@@ -25,7 +25,6 @@
 
 options {
   JAVA_UNICODE_ESCAPE = true;
-  DEBUG_PARSER = true;
 }
 
 PARSER_BEGIN(Parser)
@@ -854,7 +853,7 @@ Expr Expr10():
 { Expr expr = null; }
 {
     (   (<L_PAREN> expr = Expr() <R_PAREN>)
-      | NewExpr()
+      | expr = NewExpr()
       | expr = ConstExpr()
     ) { return expr; }
 }
@@ -878,7 +877,7 @@ Expr AssignExpr(int startLine, Expr lhs):
     }
 }
 
-Expr DispatchExpr(int dispatchStartLine, Expr ref, String methodName):
+DispatchExpr DispatchExpr(int dispatchStartLine, Expr ref, String methodName):
 {   Expr expr;
     int startLine = JavaCharStream.getBeginLine();
     ExprList exprList = new ExprList(startLine);
@@ -900,12 +899,19 @@ Expr DispatchExpr(int dispatchStartLine, Expr ref, String methodName):
     }
 }
 
-void NewExpr():
-{}
+Expr NewExpr():
+{   Token typeToken;
+    int startLine = JavaCharStream.getBeginLine();
+    Expr expr;
+}
 {
-    <NEW> <ID> (   (<L_PAREN> <R_PAREN>)
-                 | (<L_BRACKET> Expr() <R_BRACKET>)
-               )
+    <NEW>
+    typeToken = <ID>
+    (   (<L_PAREN> <R_PAREN>)
+        { return new NewExpr(startLine, typeToken.image); }
+      | (<L_BRACKET> expr = Expr() <R_BRACKET>)
+        { return new NewArrayExpr(startLine, typeToken.image, expr); }
+    )
 }
 
 void InstanceofExpr():
@@ -926,12 +932,15 @@ ConstExpr ConstExpr():
      Token token;
 }
 {
-   token = <INT_CONST>
-   { return new ConstIntExpr(startLine, token.image); }
- | token = <BOOLEAN_CONST>
-   { return new ConstBooleanExpr(startLine, token.image); }
- | token = <STRING_CONST>
-   { return new ConstStringExpr(startLine, token.image); }
+    token = <INT_CONST>
+    { return new ConstIntExpr(startLine, token.image); }
+  | token = <BOOLEAN_CONST>
+    { return new ConstBooleanExpr(startLine, token.image); }
+  | token = <STRING_CONST>
+   {   String string = token.image;
+       string = string.substring(1, string.length() - 1);
+       return new ConstStringExpr(startLine, string);
+   }
 }
 
 void BinaryArithExpr1():
