@@ -552,8 +552,8 @@ Stmt Stmt():
 { Stmt stmt = null; }
 {
     (   (LOOKAHEAD(4)
-            ExprStmt() |
-            DeclStmt()
+            stmt = ExprStmt() |
+            stmt = DeclStmt()
         )
       | IfStmt()
       | WhileStmt()
@@ -564,16 +564,36 @@ Stmt Stmt():
     ) { return stmt; }
 }
 
-void ExprStmt():
-{}
+Stmt ExprStmt():
+{   Stmt stmt;
+    Expr expr;
+    int startLine = JavaCharStream.getBeginLine();
+}
 {
-    Expr() <SEMICOLON>
+    expr = Expr() <SEMICOLON>
+    { return new ExprStmt(startLine, expr); }
 }
 
-void DeclStmt():
-{}
+DeclStmt DeclStmt():
+{    int startLine = JavaCharStream.getBeginLine();
+    Token typeToken;
+    Token nameToken;
+    Expr expr;
+}
 {
-    <ID> OptionalBracket() <ID> <EQUALS> Expr() <SEMICOLON>
+    typeToken = <ID>
+    OptionalBracket()
+    nameToken = <ID>
+    <EQUALS>
+    expr = Expr()
+    <SEMICOLON>
+    {   return new DeclStmt(
+            startLine,
+            typeToken.image,
+            nameToken.image,
+            expr
+        );
+    }
 }
 
 void IfStmt():
@@ -621,22 +641,22 @@ void BlockStmt():
     <L_BRACE> (Stmt())* <R_BRACE>
 }
 
-void Expr():
-{}
+Expr Expr():
+{ Expr expr = null; }
 {
-    Expr0()
+    expr = Expr0() { return expr; }
 }
 
-void Expr0():
-{}
+Expr Expr0():
+{ Expr expr = null; }
 {
-    Expr1() [AssignExpr()]
+    expr = Expr1() [AssignExpr()] { return expr; }
 }
 
-void Expr1():
-{}
+Expr Expr1():
+{ Expr expr = null; }
 {
-    Expr2() Expr1a()
+    expr = Expr2() Expr1a() { return expr; }
 }
 
 void Expr1a():
@@ -645,10 +665,10 @@ void Expr1a():
     [BinaryLogicExpr2() Expr1a()]
 }
 
-void Expr2():
-{}
+Expr Expr2():
+{ Expr expr = null; }
 {
-    Expr3() Expr2a()
+    expr = Expr3() Expr2a() { return expr; }
 }
 
 void Expr2a():
@@ -658,10 +678,10 @@ void Expr2a():
 }
 
 
-void Expr3():
-{}
+Expr Expr3():
+{ Expr expr = null; }
 {
-    Expr4() Expr3a()
+    expr = Expr4() Expr3a() { return expr; }
 }
 
 void Expr3a():
@@ -670,10 +690,10 @@ void Expr3a():
     [BinaryCompExpr2() Expr3a()]
 }
 
-void Expr4():
-{}
+Expr Expr4():
+{ Expr expr = null; }
 {
-    Expr5() Expr4a()
+    expr = Expr5() Expr4a() { return expr; }
 }
 
 void Expr4a():
@@ -686,10 +706,10 @@ void Expr4a():
     ]
 }
 
-void Expr5():
-{}
+Expr Expr5():
+{ Expr expr = null; }
 {
-    Expr6() Expr5a()
+    expr = Expr6() Expr5a() { return expr; }
 }
 
 void Expr5a():
@@ -698,42 +718,67 @@ void Expr5a():
     [BinaryArithExpr1() Expr5a()]
 }
 
-void Expr6():
-{}
+Expr Expr6():
+{   Expr expr = null;
+    BinaryArithExpr arithExpr;
+    int startLine = JavaCharStream.getBeginLine();
+}
 {
-    Expr7() Expr6a()
+    expr = Expr7()
+    arithExpr = Expr6a(startLine, expr)
+    {   if(arithExpr != null){
+            return arithExpr;
+        } else {
+            return expr;
+        }
+    }
 }
 
-void Expr6a():
-{}
+BinaryArithExpr Expr6a(int startLine, Expr lhs):
+{   BinaryArithExpr rhs = null;
+    BinaryArithExpr recursiveRhs = null;
+}
 {
-    [BinaryArithExpr2() Expr6a()]
+    [   rhs = BinaryArithExpr2(startLine, lhs)
+        recursiveRhs = Expr6a(startLine, rhs)
+    ]
+    {   if(rhs == null){
+            return null;
+        } else if(recursiveRhs == null) {
+            return rhs;
+        } else {
+            return recursiveRhs;
+        }
+    }
 }
 
-void Expr7():{}
+Expr Expr7():
+{ Expr expr = null; }
 {
     (   LOOKAHEAD(4)
         CastExpr()
-      | Expr8()
-    )
+      | expr = Expr8()
+    ) { return expr; }
 }
 
-void Expr8():
-{}
+Expr Expr8():
+{ Expr expr = null; }
 {
-    UnaryNotExpr()
-  | UnaryNegExpr()
-  | UnaryIncrExpr1()
-  | UnaryDecrExpr1()
-  | Expr9()
+    (   UnaryNotExpr()
+      | UnaryNegExpr()
+      | UnaryIncrExpr1()
+      | UnaryDecrExpr1()
+      | expr = Expr9()
+    ) { return expr; }
 }
 
-
-void Expr9():
-{}
+Expr Expr9():
+{ Expr expr = null; }
 {
-    (Expr10() Expr9a())
-  | Expr9b()
+    (   (expr = Expr10() Expr9a())
+      | Expr9b()
+    ) { return expr; }
+
 }
 
 void Expr9a():
@@ -751,12 +796,13 @@ void Expr9b(): {} {
     <ID> DispatchExpr() Expr9a()
 }
 
-void Expr10():
-{}
+Expr Expr10():
+{ Expr expr = null; }
 {
-    (<L_PAREN> Expr() <R_PAREN>)
-  | NewExpr()
-  | ConstExpr()
+    (   (<L_PAREN> expr = Expr() <R_PAREN>)
+      | NewExpr()
+      | expr = ConstExpr()
+    ) { return expr; }
 }
 
 void AssignExpr():
@@ -793,12 +839,17 @@ void CastExpr():
 }
 
 
-void ConstExpr():
-{}
+ConstExpr ConstExpr():
+{    int startLine = JavaCharStream.getBeginLine();
+     Token token;
+}
 {
-   <INT_CONST>
- | <BOOLEAN_CONST>
- | <STRING_CONST>
+   token = <INT_CONST>
+   { return new ConstIntExpr(startLine, token.image); }
+ | token = <BOOLEAN_CONST>
+   { return new ConstBooleanExpr(startLine, token.image); }
+ | token = <STRING_CONST>
+   { return new ConstStringExpr(startLine, token.image); }
 }
 
 void BinaryArithExpr1():
@@ -809,13 +860,15 @@ void BinaryArithExpr1():
     ) Expr6()
 }
 
-void BinaryArithExpr2():
-{}
+BinaryArithExpr BinaryArithExpr2(int startLine, Expr lhs):
+{ Expr expr; }
 {
-    (   <TIMES>
-      | <DIVIDE>
-      | <MOD>
-    ) Expr7()
+    <TIMES> expr = Expr7()
+    { return new BinaryArithTimesExpr(startLine, lhs, expr);}
+  | <DIVIDE> expr = Expr7()
+    { return new BinaryArithDivideExpr(startLine, lhs, expr);}
+  | <MOD> expr = Expr7()
+    { return new BinaryArithModulusExpr(startLine, lhs, expr);}
 }
 
 void BinaryCompExpr1():
