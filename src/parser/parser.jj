@@ -430,124 +430,97 @@ Precedence (from highest to lowest)
 */
 
 Program Program() :
-{   ClassList classList = new ClassList(JavaCharStream.getBeginLine());
+{   int startLine = JavaCharStream.getBeginLine();
+    ClassList classList = new ClassList(startLine);
     Class_ class_;
 }
 {
-    (   class_ = Class()
-            { classList.addElement(class_); }
-    )+ <EOF>
-        {   return new Program(
-                JavaCharStream.getBeginLine(),
-                classList
-            );
-         }
-  | <EOF>
-        {   return new Program(
-                JavaCharStream.getBeginLine(),
-                new ClassList(JavaCharStream.getBeginLine())
-            );
-        }
+    (   ( class_ = Class() { classList.addElement(class_); } )+
+        <EOF>
+      | <EOF>
+    ) { return new Program(startLine, classList); }
 }
 
 Class_ Class():
 {    String[] splitFileName = getCurrFilename().split("/");
      String filename = splitFileName[splitFileName.length - 1];
-     int classStartLine;
+     int classStartLine = JavaCharStream.getBeginLine();
+     String parent = null;
      Token classNameToken;
      Token parentToken;
-     String className;
-     String parent = null;
      Member member;
 }
 {
     <CLASS>
-        { classStartLine = JavaCharStream.getBeginLine(); }
     classNameToken = <ID>
-        { className = classNameToken.image; }
     [   <EXTENDS>
-        parentToken = <ID>
-            { parent = parentToken.image; }
+        parentToken = <ID> { parent = parentToken.image; }
     ]
     <L_BRACE>
-        {   MemberList memberList = new MemberList(
-               JavaCharStream.getBeginLine()
-           );
+    {   MemberList memberList = new MemberList(
+            JavaCharStream.getBeginLine()
+        );
+    }
+    (   member = Member() { memberList.addElement(member); } )*
+    <R_BRACE>
+    {   if(parent == null){
+          parent = "Object";
         }
-    (   member = Member()
-            { memberList.addElement(member); }
-    )* <R_BRACE>
-        {   if(parent == null){
-             parent = "Object";
-            }
-            return new Class_(
-                classStartLine,
-                filename,
-                className,
-                parent,
-                memberList
-            );
-        }
+        return new Class_(
+            classStartLine,
+            filename,
+            classNameToken.image,
+            parent,
+            memberList
+        );
+    }
 }
 
 Member Member():
-{   int methodStartLine;
+{   int methodStartLine = JavaCharStream.getBeginLine();
     Method method;
     Token firstIdToken;
     Token secondIdToken;
-    String firstId;
-    String secondId;
-    Method m;
 }
 {
     firstIdToken = <ID>
-        {   methodStartLine = JavaCharStream.getBeginLine();
-            firstId =  firstIdToken.image; }
     OptionalBracket()
     secondIdToken = <ID>
-        { secondId = secondIdToken.image; }
-    (   m = Method()
-            {   return method = new Method(
-                    methodStartLine,
-                    firstId,
-                    secondId,
-                    m.getFormalList(),
-                    m.getStmtList()
-                );
-            }
+    (   method = Method(
+            methodStartLine,
+            firstIdToken.image,
+            secondIdToken.image
+    ) { return method; }
       | Field()
     )
 }
 
-Method Method():
+Method Method(int methodStartLine, String returnType, String methodName):
 {   Formal formal;
     Stmt statement;
+    int formalListStartLine = JavaCharStream.getBeginLine();
 }
 {
     <L_PAREN>
-        { FormalList formalList = new FormalList(JavaCharStream.getBeginLine()); }
-    [   formal = Formal()
-            { formalList.addElement(formal); }
+    { FormalList formalList = new FormalList(formalListStartLine); }
+    [   formal = Formal() { formalList.addElement(formal); }
         (   <COMMA>
-            formal = Formal()
-                { formalList.addElement(formal); }
+            formal = Formal() { formalList.addElement(formal); }
         )*
     ]
     <R_PAREN>
     <L_BRACE>
-        { StmtList stmtList = new StmtList(JavaCharStream.getBeginLine()); }
-    (   statement = Stmt()
-            { stmtList.addElement(statement); }
-    )*
+    { StmtList stmtList = new StmtList(JavaCharStream.getBeginLine()); }
+    ( statement = Stmt() { stmtList.addElement(statement); } )*
     <R_BRACE>
-        {    return new Method(
-                 JavaCharStream.getBeginLine(),
-                 null,
-                 null,
-                 formalList,
-                 stmtList
-             );
-        }
+    {    return new Method(
+             methodStartLine,
+             returnType,
+             methodName,
+             formalList,
+             stmtList
+         );
+    }
 }
 
 void Field():
@@ -557,42 +530,38 @@ void Field():
 }
 
 Formal Formal():
-{
-    Token typeToken;
+{   Token typeToken;
     Token nameToken;
-    String type;
-    String name;
     Formal formal;
 }
 {
     typeToken = <ID>
-        { type = typeToken.image; }
     OptionalBracket()
     nameToken = <ID>
-        {
-            name = nameToken.image;
-            formal = new Formal(
-                JavaCharStream.getBeginLine(),
-                type,
-                name
-            );
-            return formal;
-        }
+    {
+        formal = new Formal(
+            JavaCharStream.getBeginLine(),
+            typeToken.image,
+            nameToken.image
+        );
+        return formal;
+    }
 }
 
 Stmt Stmt():
-{   Stmt stmt = null; }
+{ Stmt stmt = null; }
 {
-    ((LOOKAHEAD(4)
-        ExprStmt() |
-        DeclStmt())
-    | IfStmt()
-    | WhileStmt()
-    | ForStmt()
-    | BreakStmt()
-    | stmt = ReturnStmt()
-    | BlockStmt())
-          { return stmt; }
+    (   (LOOKAHEAD(4)
+            ExprStmt() |
+            DeclStmt()
+        )
+      | IfStmt()
+      | WhileStmt()
+      | ForStmt()
+      | BreakStmt()
+      | stmt = ReturnStmt()
+      | BlockStmt()
+    ) { return stmt; }
 }
 
 void ExprStmt():
@@ -639,11 +608,11 @@ ReturnStmt ReturnStmt():
     <RETURN>
     [Expr()]
     <SEMICOLON>
-        {   return new ReturnStmt(
-                returnStartLine,
-                null
-            );
-        }
+    {   return new ReturnStmt(
+            returnStartLine,
+            null
+        );
+    }
 }
 
 void BlockStmt():
