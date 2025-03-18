@@ -25,6 +25,7 @@
 
 options {
   JAVA_UNICODE_ESCAPE = true;
+  DEBUG_PARSER = true;
 }
 
 PARSER_BEGIN(Parser)
@@ -579,17 +580,23 @@ DeclStmt DeclStmt():
     Token typeToken;
     Token nameToken;
     Expr expr;
+    boolean isArray;
+    String type;
 }
 {
-    typeToken = <ID>
-    OptionalBracket()
+    typeToken = <ID> { type = typeToken.image; }
+    isArray = OptionalBracket()
+    {   if(isArray){
+            type = type + "[]";
+        }
+    }
     nameToken = <ID>
     <EQUALS>
     expr = Expr()
     <SEMICOLON>
     {   return new DeclStmt(
             startLine,
-            typeToken.image,
+            type,
             nameToken.image,
             expr
         );
@@ -648,9 +655,15 @@ Expr Expr():
 }
 
 Expr Expr0():
-{ Expr expr = null; }
+{    Expr expr;
+     Expr assignExpr;
+}
 {
-    expr = Expr1() [AssignExpr()] { return expr; }
+    expr = Expr1()
+    [   assignExpr = AssignExpr(JavaCharStream.getBeginLine(), expr)
+        { return assignExpr; }
+    ]
+    { return expr; }
 }
 
 Expr Expr1():
@@ -773,27 +786,68 @@ Expr Expr8():
 }
 
 Expr Expr9():
-{ Expr expr = null; }
+{   Expr expr = null;
+    Expr rhs = null;
+    int startLine = JavaCharStream.getBeginLine();
+}
 {
-    (   (expr = Expr10() Expr9a())
-      | Expr9b()
-    ) { return expr; }
+    (   (expr = Expr10() rhs = Expr9a(startLine, expr))
+      | expr = Expr9b(startLine)
+    ) {
+          if(rhs != null){
+              return rhs;
+          } else {
+              return expr;
+          }
+      }
 
 }
 
-void Expr9a():
-{}
+Expr Expr9a(int startLine, Expr lhs):
+{   Token methodNameToken;
+    Expr expr = null;
+    Expr recursiveExpr;
+}
 {
     [
-        (   <DOT> <ID> DispatchExpr()
+        (   <DOT>
+            methodNameToken = <ID>
+            (   expr = DispatchExpr(
+                    startLine,
+                    lhs,
+                    methodNameToken.image
+                )
+              | expr = VarExpr(startLine, expr, methodNameToken.image)
+            )
           | UnaryIncrExpr2()
           | UnaryDecrExpr2()
-        ) Expr9a()
-    ]
+        ) recursiveExpr = Expr9a(startLine, expr)
+        {   if(recursiveExpr != null){
+                return recursiveExpr;
+            } else {
+                return expr;
+            }
+        }
+    ] { return null; }
 }
 
-void Expr9b(): {} {
-    <ID> DispatchExpr() Expr9a()
+Expr Expr9b(int startLine):
+{   Token varIDToken;
+    Expr expr = null;
+    Expr rhs;
+} {
+    varIDToken = <ID>
+    // TODO must be this or super for non-arrays (regarding null)
+    (   expr = DispatchExpr(startLine, expr, varIDToken.image)
+      | expr = VarExpr(startLine, expr, varIDToken.image)
+    )
+    rhs = Expr9a(startLine, expr)
+    {   if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }
 }
 
 Expr Expr10():
@@ -805,17 +859,45 @@ Expr Expr10():
     ) { return expr; }
 }
 
-void AssignExpr():
-{}
+Expr AssignExpr(int startLine, Expr lhs):
+{ Expr expr; }
 {
-    <EQUALS> Expr()
+    <EQUALS> expr = Expr()
+    {    if(lhs instanceof ArrayExpr){
+            ArrayExpr arrayExpr = (ArrayExpr)lhs;
+            return new ArrayAssignExpr(
+                startLine,
+                null,
+                arrayExpr.getName(),
+                arrayExpr.getIndex(),
+                expr
+            );
+        } else {
+            return new AssignExpr(startLine, null, lhs.toString(), expr);
+        }
+    }
 }
 
-void DispatchExpr():
-{}
+Expr DispatchExpr(int dispatchStartLine, Expr ref, String methodName):
+{   Expr expr;
+    int startLine = JavaCharStream.getBeginLine();
+    ExprList exprList = new ExprList(startLine);
+}
 {
-    (<L_PAREN> [Expr() (<COMMA> Expr())*] <R_PAREN>)
-  | VarExpr()
+    (   <L_PAREN>
+        [ expr = Expr() { exprList.addElement(expr); }
+            (   <COMMA>
+                expr = Expr() { exprList.addElement(expr); }
+            )*
+        ] <R_PAREN>
+    )
+    {   return new DispatchExpr(
+            dispatchStartLine,
+            ref,
+            methodName,
+            exprList
+        );
+    }
 }
 
 void NewExpr():
@@ -929,11 +1011,17 @@ void UnaryDecrExpr2():{}
     <DECREMENT>
 }
 
-void VarExpr():{}
+Expr VarExpr(int startLine, Expr lhs, String name):
+{ Expr expr = null; }
 {
-     [<L_BRACKET> Expr() <R_BRACKET>]
+     [   <L_BRACKET> expr = Expr() <R_BRACKET>
+        { return new ArrayExpr(startLine, lhs, name, expr); }
+     ]
+     { return new VarExpr(startLine, lhs, name); }
+
 }
 
-void OptionalBracket():{} {
-    [<L_BRACKET> <R_BRACKET>]
+boolean OptionalBracket():{} {
+    [ <L_BRACKET> <R_BRACKET> {return true;} ]
+    { return false; }
 }
