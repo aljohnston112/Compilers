@@ -25,6 +25,7 @@
 
 options {
   JAVA_UNICODE_ESCAPE = true;
+//  DEBUG_PARSER = true;
 }
 
 PARSER_BEGIN(Parser)
@@ -631,13 +632,24 @@ IfStmt IfStmt():
     Expr condition;
     Stmt body;
     Stmt elseBody = null;
+    int elseStartLine;
 }
 {
     <IF> <L_PAREN>
     condition = Expr()
     <R_PAREN>
     body = Stmt()
-    ((<ELSE> elseBody = Stmt()) | {})
+    (   (   <ELSE>
+            { elseStartLine = JavaCharStream.getBeginLine(); }
+            elseBody = Stmt()
+        )
+      | {   elseStartLine = JavaCharStream.getBeginLine();
+            elseBody = new BlockStmt(
+                startLine,
+                new StmtList(elseStartLine)
+            );
+        }
+    )
     { return new IfStmt(startLine, condition, body, elseBody); }
 }
 
@@ -883,7 +895,7 @@ Expr Expr5a(int startLine, Expr lhs):
 }
 {
     [   expr = BinaryArithExpr1(startLine, lhs)
-        rhs = Expr5a(startLine, lhs)
+        rhs = Expr5a(startLine, expr)
     ]
     {
         if(rhs != null){
@@ -981,10 +993,10 @@ Expr Expr9a(int startLine, Expr lhs):
                     lhs,
                     methodNameToken.image
                 )
-              | expr = VarExpr(startLine, expr, methodNameToken.image)
+              | expr = VarExpr(startLine, lhs, methodNameToken.image)
             )
-          | UnaryIncrExpr2(startLine, lhs)
-          | UnaryDecrExpr2(startLine, lhs)
+          | expr = UnaryIncrExpr2(startLine, lhs)
+          | expr = UnaryDecrExpr2(startLine, lhs)
         ) recursiveExpr = Expr9a(startLine, expr)
         {   if(recursiveExpr != null){
                 return recursiveExpr;
@@ -1001,8 +1013,11 @@ Expr Expr9b(int startLine):
     Expr rhs;
 } {
     varIDToken = <ID>
-    // TODO must be this or super for non-arrays (regarding null)
-    (   expr = DispatchExpr(startLine, expr, varIDToken.image)
+    (   expr = DispatchExpr(
+            startLine,
+            new VarExpr(startLine, null, varIDToken.image),
+            varIDToken.image
+        )
       | expr = VarExpr(startLine, expr, varIDToken.image)
     )
     rhs = Expr9a(startLine, expr)
@@ -1036,7 +1051,25 @@ Expr AssignExpr(int startLine, Expr lhs):
                 arrayExpr.getIndex(),
                 expr
             );
-        } else {
+        } else if(lhs instanceof VarExpr){
+            VarExpr varExpr = (VarExpr)lhs;
+            if(varExpr.getRef() instanceof VarExpr){
+                VarExpr leftVarExpr = (VarExpr)varExpr.getRef();
+                return new AssignExpr(
+                    startLine,
+                    leftVarExpr.getName(),
+                    varExpr.getName(),
+                    expr
+                );
+            } else {
+                return new AssignExpr(
+                    startLine,
+                    null,
+                    varExpr.getName(),
+                    expr
+                );
+            }
+        }else {
             return new AssignExpr(
                 startLine,
                 null,
@@ -1157,11 +1190,14 @@ BinaryArithExpr BinaryArithExpr1(int startLine, Expr lhs):
 BinaryArithExpr BinaryArithExpr2(int startLine, Expr lhs):
 { Expr expr; }
 {
-    <TIMES> expr = Expr7()
+    <TIMES>
+    expr = Expr7()
     { return new BinaryArithTimesExpr(startLine, lhs, expr);}
-  | <DIVIDE> expr = Expr7()
+  | <DIVIDE>
+    expr = Expr7()
     { return new BinaryArithDivideExpr(startLine, lhs, expr);}
-  | <MOD> expr = Expr7()
+  | <MOD>
+    expr = Expr7()
     { return new BinaryArithModulusExpr(startLine, lhs, expr);}
 }
 
