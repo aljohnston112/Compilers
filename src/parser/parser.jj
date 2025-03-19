@@ -479,6 +479,7 @@ Class_ Class():
 Member Member():
 {   int methodStartLine = JavaCharStream.getBeginLine();
     Method method;
+    Field field;
     Token firstIdToken;
     Token secondIdToken;
 }
@@ -491,10 +492,10 @@ Member Member():
             firstIdToken.image,
             secondIdToken.image
     ) { return method; }
-      | Field()
+      | field = Field(methodStartLine,firstIdToken.image, secondIdToken.image) {return field;}
     )
 }
-
+//int lineNum, String returnType, String name, FormalList formalList, StmtList stmtList
 Method Method(int methodStartLine, String returnType, String methodName):
 {   Formal formal;
     Stmt statement;
@@ -522,11 +523,12 @@ Method Method(int methodStartLine, String returnType, String methodName):
          );
     }
 }
-
-void Field():
-{}
+//int lineNum, String type, String name, Expr init
+Field Field(int fieldStartLine, String returnType, String fieldName):
+{Expr init = null;}
 {
-    [<EQUALS> Expr()] <SEMICOLON>
+    [<EQUALS> init = Expr()] <SEMICOLON>
+    {return new Field(fieldStartLine, returnType, fieldName, init);}
 }
 
 Formal Formal():
@@ -776,10 +778,10 @@ Expr Expr7():
 Expr Expr8():
 { Expr expr = null; }
 {
-    (   UnaryNotExpr()
-      | UnaryNegExpr()
-      | UnaryIncrExpr1()
-      | UnaryDecrExpr1()
+    (   expr = UnaryNotExpr()
+      | expr = UnaryNegExpr()
+      | expr =UnaryIncrExpr1()
+      | expr = UnaryDecrExpr1()
       | expr = Expr9()
     ) { return expr; }
 }
@@ -818,8 +820,8 @@ Expr Expr9a(int startLine, Expr lhs):
                 )
               | expr = VarExpr(startLine, expr, methodNameToken.image)
             )
-          | UnaryIncrExpr2()
-          | UnaryDecrExpr2()
+          | UnaryIncrExpr2(lhs)
+          | UnaryDecrExpr2(lhs)
         ) recursiveExpr = Expr9a(startLine, expr)
         {   if(recursiveExpr != null){
                 return recursiveExpr;
@@ -990,34 +992,40 @@ void BinaryLogicExpr2():{}
     <OR> Expr2()
 }
 
-void UnaryNegExpr():{}
+UnaryNegExpr UnaryNegExpr():
+{Expr expr = null;}
 {
-    <MINUS> Expr8()
+    <MINUS> expr = Expr8() {return new UnaryNegExpr(JavaCharStream.getBeginLine(),expr); }
 }
 
-void UnaryNotExpr():{}
+UnaryNotExpr UnaryNotExpr():
+{Expr expr = null;}
 {
-    <NOT> Expr8()
+    <NOT> expr =Expr8() {return new UnaryNotExpr(JavaCharStream.getBeginLine(),expr); }
 }
 
-void UnaryIncrExpr1():{}
-{
-    <INCREMENT> Expr8()
+UnaryIncrExpr UnaryIncrExpr1():
+{Expr expr = null;}
+{                                                     //int lineNum, Expr expr, boolean isPostfix
+    <INCREMENT> expr = Expr8(){return new UnaryIncrExpr(JavaCharStream.getBeginLine(),expr,true); }
 }
 
-void UnaryIncrExpr2():{}
+UnaryIncrExpr UnaryIncrExpr2(Expr expr):
+{ }
 {
-    <INCREMENT>
+    <INCREMENT> {return new UnaryIncrExpr(JavaCharStream.getBeginLine(),expr,false);}
 }
 
-void UnaryDecrExpr1():{}
+UnaryDecrExpr UnaryDecrExpr1():
+{Expr expr = null;}
 {
-    <DECREMENT> Expr8()
+    <DECREMENT> expr =Expr8(){return new UnaryDecrExpr(JavaCharStream.getBeginLine(),expr,true); }
 }
 
-void UnaryDecrExpr2():{}
+UnaryDecrExpr UnaryDecrExpr2(Expr expr):
+{}
 {
-    <DECREMENT>
+    <DECREMENT>{return new UnaryDecrExpr(JavaCharStream.getBeginLine(),expr,false); }
 }
 
 Expr VarExpr(int startLine, Expr lhs, String name):
