@@ -479,23 +479,38 @@ Class_ Class():
 Member Member():
 {   int methodStartLine = JavaCharStream.getBeginLine();
     Method method;
-    Token firstIdToken;
-    Token secondIdToken;
+    Token typeToken;
+    Token idToken;
+    Field field;
+    boolean isArray;
+    String type;
 }
 {
-    firstIdToken = <ID>
-    OptionalBracket()
-    secondIdToken = <ID>
+    typeToken = <ID> { type = typeToken.image; }
+    isArray = OptionalBracket()
+    {   if(isArray){
+            type += "[]";
+        }
+    }
+    idToken = <ID>
     (   method = Method(
             methodStartLine,
-            firstIdToken.image,
-            secondIdToken.image
+            type,
+            idToken.image
     ) { return method; }
-      | Field()
+      | field = Field(
+            methodStartLine,
+            type,
+            idToken.image
+        ) { return field; }
     )
 }
 
-Method Method(int methodStartLine, String returnType, String methodName):
+Method Method(
+    int methodStartLine,
+    String returnType,
+    String methodName
+):
 {   Formal formal;
     Stmt statement;
     int formalListStartLine = JavaCharStream.getBeginLine();
@@ -510,7 +525,9 @@ Method Method(int methodStartLine, String returnType, String methodName):
     ]
     <R_PAREN>
     <L_BRACE>
-    { StmtList stmtList = new StmtList(JavaCharStream.getBeginLine()); }
+    {   StmtList stmtList =
+            new StmtList(JavaCharStream.getBeginLine());
+    }
     ( statement = Stmt() { stmtList.addElement(statement); } )*
     <R_BRACE>
     {    return new Method(
@@ -523,25 +540,32 @@ Method Method(int methodStartLine, String returnType, String methodName):
     }
 }
 
-void Field():
-{}
+Field Field(int fieldStartLine, String returnType, String fieldName):
+{Expr init = null;}
 {
-    [<EQUALS> Expr()] <SEMICOLON>
+    [<EQUALS> init = Expr()] <SEMICOLON>
+    { return new Field(fieldStartLine, returnType, fieldName, init); }
 }
 
 Formal Formal():
 {   Token typeToken;
     Token nameToken;
+    String type;
     Formal formal;
+    boolean isArray;
 }
 {
-    typeToken = <ID>
-    OptionalBracket()
+    typeToken = <ID> { type = typeToken.image; }
+    isArray = OptionalBracket()
+    {   if(isArray){
+            type += "[]";
+        }
+    }
     nameToken = <ID>
     {
         formal = new Formal(
             JavaCharStream.getBeginLine(),
-            typeToken.image,
+            type,
             nameToken.image
         );
         return formal;
@@ -555,22 +579,22 @@ Stmt Stmt():
             stmt = ExprStmt() |
             stmt = DeclStmt()
         )
-      | IfStmt()
-      | WhileStmt()
-      | ForStmt()
-      | BreakStmt()
+      | stmt = IfStmt()
+      | stmt = WhileStmt()
+      | stmt = ForStmt()
+      | stmt = BreakStmt()
       | stmt = ReturnStmt()
-      | BlockStmt()
+      | stmt = BlockStmt()
     ) { return stmt; }
 }
 
 Stmt ExprStmt():
-{   Stmt stmt;
-    Expr expr;
+{   Expr expr;
     int startLine = JavaCharStream.getBeginLine();
 }
 {
-    expr = Expr() <SEMICOLON>
+    expr = Expr()
+    <SEMICOLON>
     { return new ExprStmt(startLine, expr); }
 }
 
@@ -602,49 +626,85 @@ DeclStmt DeclStmt():
     }
 }
 
-void IfStmt():
-{}
+IfStmt IfStmt():
+{   int startLine = JavaCharStream.getBeginLine();
+    Expr condition;
+    Stmt body;
+    Stmt elseBody = null;
+}
 {
-    <IF> <L_PAREN> Expr() <R_PAREN> Stmt() ((<ELSE> Stmt()) | {})
+    <IF> <L_PAREN>
+    condition = Expr()
+    <R_PAREN>
+    body = Stmt()
+    ((<ELSE> elseBody = Stmt()) | {})
+    { return new IfStmt(startLine, condition, body, elseBody); }
 }
 
-void WhileStmt():
-{}
+WhileStmt WhileStmt():
+{   int startLine = JavaCharStream.getBeginLine();
+    Expr condition;
+    Stmt body;
+}
 {
-    <WHILE> <L_PAREN> Expr() <R_PAREN> Stmt()
+    <WHILE> <L_PAREN>
+    condition = Expr()
+    <R_PAREN>
+    body = Stmt()
+    { return new WhileStmt(startLine, condition, body); }
 }
 
-void ForStmt():
-{}
+ForStmt ForStmt():
+{   int startLine = JavaCharStream.getBeginLine();
+    Expr init = null;
+    Expr condition = null;
+    Expr update = null;
+    Stmt body;
+}
 {
     <FOR> <L_PAREN>
-    [Expr()] <SEMICOLON> [Expr()] <SEMICOLON> [Expr()]
-    <R_PAREN> Stmt()
+    [init = Expr()]
+    <SEMICOLON>
+    [condition = Expr()]
+    <SEMICOLON>
+    [update = Expr()]
+    <R_PAREN>
+    body = Stmt()
+    { return new ForStmt(startLine, init, condition, update, body); }
 }
 
-void BreakStmt():
-{}
+BreakStmt BreakStmt():
+{ int startLine = JavaCharStream.getBeginLine(); }
 {
-    <BREAK> <SEMICOLON>
+    <BREAK> <SEMICOLON> { return new BreakStmt(startLine); }
 }
 
 ReturnStmt ReturnStmt():
-{ int returnStartLine = JavaCharStream.getBeginLine(); }
+{   int returnStartLine = JavaCharStream.getBeginLine();
+    Expr expr = null;
+}
 {
     <RETURN>
-    [Expr()]
+    [expr = Expr()]
     <SEMICOLON>
     {   return new ReturnStmt(
             returnStartLine,
-            null
+            expr
         );
     }
 }
 
-void BlockStmt():
-{}
+BlockStmt BlockStmt():
+{   Stmt stmt = null;
+    int startLine = JavaCharStream.getBeginLine();
+}
 {
-    <L_BRACE> (Stmt())* <R_BRACE>
+    <L_BRACE>
+    {   int listStartLine = JavaCharStream.getBeginLine();
+        StmtList stmtList = new StmtList(listStartLine);
+    }
+    ( stmt = Stmt() { stmtList.addElement(stmt); } )*
+    <R_BRACE> { return new BlockStmt(startLine, stmtList); }
 }
 
 Expr Expr():
@@ -666,68 +726,172 @@ Expr Expr0():
 }
 
 Expr Expr1():
-{ Expr expr = null; }
-{
-    expr = Expr2() Expr1a() { return expr; }
+{   Expr expr = null;
+    int startLine = JavaCharStream.getBeginLine();
+    Expr rhs;
 }
-
-void Expr1a():
-{}
 {
-    [BinaryLogicExpr2() Expr1a()]
+    expr = Expr2()
+    rhs = Expr1a(startLine, expr)
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }}
+
+Expr Expr1a(int startLine, Expr lhs):
+{   BinaryLogicExpr expr = null;
+    Expr rhs = null;
+}
+{
+    [   expr = BinaryLogicExpr2(startLine, lhs)
+        rhs = Expr1a(startLine, expr)
+    ]
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }
 }
 
 Expr Expr2():
-{ Expr expr = null; }
-{
-    expr = Expr3() Expr2a() { return expr; }
+{    Expr expr = null;
+    int startLine = JavaCharStream.getBeginLine();
+    Expr rhs;
 }
-
-void Expr2a():
-{}
 {
-    [BinaryLogicExpr1() Expr2a()]
+    expr = Expr3()
+    rhs = Expr2a(startLine, expr)
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }}
+
+Expr Expr2a(int startLine, Expr lhs):
+{   BinaryLogicExpr expr = null;
+    Expr rhs = null;
+}
+{
+    [   expr = BinaryLogicExpr1(startLine, lhs)
+        rhs = Expr2a(startLine, expr)
+    ]
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }
 }
 
 
 Expr Expr3():
-{ Expr expr = null; }
-{
-    expr = Expr4() Expr3a() { return expr; }
+{   Expr expr = null;
+    int startLine = JavaCharStream.getBeginLine();
+    Expr rhs;
 }
-
-void Expr3a():
-{}
 {
-    [BinaryCompExpr2() Expr3a()]
+    expr = Expr4()
+    rhs = Expr3a(startLine, expr)
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }}
+
+Expr Expr3a(int startLine, Expr lhs):
+{   Expr expr = null;
+    Expr rhs = null;
+}
+{
+    [   expr = BinaryCompExpr2(startLine, lhs)
+        rhs = Expr3a(startLine, expr)
+    ]
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }
 }
 
 Expr Expr4():
-{ Expr expr = null; }
-{
-    expr = Expr5() Expr4a() { return expr; }
+{   Expr expr = null;
+    int startLine = JavaCharStream.getBeginLine();
+    Expr rhs;
 }
-
-void Expr4a():
-{}
 {
-    [   (   BinaryCompExpr1()
-          | InstanceofExpr()
+    expr = Expr5()
+    rhs = Expr4a(startLine, expr)
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }}
+
+Expr Expr4a(int startLine, Expr lhs):
+{   Expr expr = null;
+    Expr rhs = null;
+}
+{
+    [   (   expr = BinaryCompExpr1(startLine, lhs)
+          | expr = InstanceofExpr(startLine, lhs)
         )
-        Expr4a()
+        rhs = Expr4a(startLine, expr)
     ]
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }
 }
 
 Expr Expr5():
-{ Expr expr = null; }
+{   Expr expr = null;
+    int startLine = JavaCharStream.getBeginLine();
+    Expr rhs;
+}
 {
-    expr = Expr6() Expr5a() { return expr; }
+    expr = Expr6()
+    rhs = Expr5a(startLine, expr)
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }
 }
 
-void Expr5a():
-{}
+Expr Expr5a(int startLine, Expr lhs):
+{   Expr expr = null;
+    Expr rhs = null;
+}
 {
-    [BinaryArithExpr1() Expr5a()]
+    [   expr = BinaryArithExpr1(startLine, lhs)
+        rhs = Expr5a(startLine, lhs)
+    ]
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }
 }
 
 Expr Expr6():
@@ -768,7 +932,7 @@ Expr Expr7():
 { Expr expr = null; }
 {
     (   LOOKAHEAD(4)
-        CastExpr()
+        expr = CastExpr()
       | expr = Expr8()
     ) { return expr; }
 }
@@ -776,10 +940,10 @@ Expr Expr7():
 Expr Expr8():
 { Expr expr = null; }
 {
-    (   UnaryNotExpr()
-      | UnaryNegExpr()
-      | UnaryIncrExpr1()
-      | UnaryDecrExpr1()
+    (   expr = UnaryNotExpr()
+      | expr = UnaryNegExpr()
+      | expr = UnaryIncrExpr1()
+      | expr = UnaryDecrExpr1()
       | expr = Expr9()
     ) { return expr; }
 }
@@ -792,13 +956,14 @@ Expr Expr9():
 {
     (   (expr = Expr10() rhs = Expr9a(startLine, expr))
       | expr = Expr9b(startLine)
-    ) {
-          if(rhs != null){
-              return rhs;
-          } else {
-              return expr;
-          }
-      }
+    )
+    {
+        if(rhs != null){
+            return rhs;
+        } else {
+            return expr;
+        }
+    }
 
 }
 
@@ -818,8 +983,8 @@ Expr Expr9a(int startLine, Expr lhs):
                 )
               | expr = VarExpr(startLine, expr, methodNameToken.image)
             )
-          | UnaryIncrExpr2()
-          | UnaryDecrExpr2()
+          | UnaryIncrExpr2(startLine, lhs)
+          | UnaryDecrExpr2(startLine, lhs)
         ) recursiveExpr = Expr9a(startLine, expr)
         {   if(recursiveExpr != null){
                 return recursiveExpr;
@@ -872,12 +1037,21 @@ Expr AssignExpr(int startLine, Expr lhs):
                 expr
             );
         } else {
-            return new AssignExpr(startLine, null, lhs.toString(), expr);
+            return new AssignExpr(
+                startLine,
+                null,
+                lhs.toString(),
+                expr
+            );
         }
     }
 }
 
-DispatchExpr DispatchExpr(int dispatchStartLine, Expr ref, String methodName):
+DispatchExpr DispatchExpr(
+    int dispatchStartLine,
+    Expr ref,
+    String methodName
+):
 {   Expr expr;
     int startLine = JavaCharStream.getBeginLine();
     ExprList exprList = new ExprList(startLine);
@@ -914,16 +1088,42 @@ Expr NewExpr():
     )
 }
 
-void InstanceofExpr():
-{}
+InstanceofExpr InstanceofExpr(int startLine, Expr lhs):
+{   Token typeToken;
+    String type;
+    boolean isArray;
+}
 {
-    <INSTANCEOF> <ID> OptionalBracket()
+    <INSTANCEOF>
+    typeToken = <ID> { type = typeToken.image; }
+    isArray = OptionalBracket()
+    {   if(isArray){
+            type += "[]";
+        }
+        return new InstanceofExpr(startLine, lhs, type);
+    }
 }
 
-void CastExpr():
-{}
+CastExpr CastExpr():
+{    int startLine = JavaCharStream.getBeginLine();
+     Expr expr;
+     Token typeToken;
+     String type;
+     boolean isArray;
+}
 {
-    <L_PAREN> <ID> OptionalBracket() <R_PAREN> <L_PAREN> Expr() <R_PAREN>
+    <L_PAREN>
+    typeToken = <ID> { type = typeToken.image; }
+    isArray = OptionalBracket()
+    {   if(isArray){
+            type += "[]";
+        }
+    }
+    <R_PAREN>
+    <L_PAREN>
+    expr = Expr()
+    <R_PAREN>
+    { return new CastExpr(startLine, type, expr); }
 }
 
 
@@ -943,12 +1143,15 @@ ConstExpr ConstExpr():
    }
 }
 
-void BinaryArithExpr1():
-{}
+BinaryArithExpr BinaryArithExpr1(int startLine, Expr lhs):
+{ Expr expr; }
 {
-    (   <PLUS>
-      | <MINUS>
-    ) Expr6()
+    <PLUS>
+    expr = Expr6()
+    { return new BinaryArithPlusExpr(startLine, lhs, expr); }
+  | <MINUS>
+    expr = Expr6()
+    { return new BinaryArithMinusExpr(startLine, lhs, expr); }
 }
 
 BinaryArithExpr BinaryArithExpr2(int startLine, Expr lhs):
@@ -962,71 +1165,111 @@ BinaryArithExpr BinaryArithExpr2(int startLine, Expr lhs):
     { return new BinaryArithModulusExpr(startLine, lhs, expr);}
 }
 
-void BinaryCompExpr1():
-{}
+BinaryCompExpr BinaryCompExpr1(int startLine, Expr lhs):
+{ Expr expr; }
 {
-    (   <LESS_THAN>
-      | <LESS_OR_EQUAL>
-      | <GREATER_THAN>
-      | <GREATER_OR_EQUAL>
-    ) Expr5()
+    <LESS_THAN>
+    expr = Expr5()
+    { return new BinaryCompLtExpr(startLine, lhs, expr); }
+  | <LESS_OR_EQUAL>
+    expr = Expr5()
+    { return new BinaryCompLeqExpr(startLine, lhs, expr); }
+  | <GREATER_THAN>
+    expr = Expr5()
+    { return new BinaryCompGtExpr(startLine, lhs, expr); }
+  | <GREATER_OR_EQUAL>
+    expr = Expr5()
+    { return new BinaryCompGeqExpr(startLine, lhs, expr); }
 }
 
-void BinaryCompExpr2():
-{}
+BinaryCompExpr BinaryCompExpr2(int startLine, Expr lhs):
+{ Expr expr; }
 {
-    (   <EQUAL>
-      | <NOT_EQUAL>
-    ) Expr4()
+    <EQUAL>
+    expr = Expr4()
+    { return new BinaryCompEqExpr(startLine, lhs, expr); }
+  | <NOT_EQUAL>
+    expr = Expr4()
+    { return new BinaryCompNeExpr(startLine, lhs, expr); }
 }
 
-void BinaryLogicExpr1():{}
+BinaryLogicExpr BinaryLogicExpr1(int startLine, Expr lhs):
+{ Expr expr; }
 {
-    <AND> Expr3()
+    <AND>
+    expr = Expr3()
+    { return new BinaryLogicAndExpr(startLine, lhs, expr); }
 }
 
-void BinaryLogicExpr2():{}
+BinaryLogicExpr BinaryLogicExpr2(int startLine, Expr lhs):
+{ Expr expr; }
 {
-    <OR> Expr2()
+    <OR>
+    expr = Expr2()
+    { return new BinaryLogicOrExpr(startLine, lhs, expr); }
 }
 
-void UnaryNegExpr():{}
+UnaryNegExpr UnaryNegExpr():
+{   Expr expr;
+    int startLine = JavaCharStream.getBeginLine();
+}
 {
-    <MINUS> Expr8()
+    <MINUS>
+    expr = Expr8()
+    { return new UnaryNegExpr(startLine, expr); }
 }
 
-void UnaryNotExpr():{}
+UnaryNotExpr UnaryNotExpr():
+{   Expr expr;
+    int startLine = JavaCharStream.getBeginLine();
+}
 {
-    <NOT> Expr8()
+    <NOT>
+    expr = Expr8()
+    { return new UnaryNotExpr(startLine, expr); }
 }
 
-void UnaryIncrExpr1():{}
-{
-    <INCREMENT> Expr8()
+UnaryIncrExpr UnaryIncrExpr1():
+{   int startLine = JavaCharStream.getBeginLine();
+    Expr expr;
 }
-
-void UnaryIncrExpr2():{}
 {
     <INCREMENT>
+    expr = Expr8()
+    { return new UnaryIncrExpr(startLine, expr, false); }
 }
 
-void UnaryDecrExpr1():{}
+UnaryIncrExpr UnaryIncrExpr2(int startLine, Expr expr):
+{}
 {
-    <DECREMENT> Expr8()
+    <INCREMENT> { return new UnaryIncrExpr(startLine, expr, true); }
 }
 
-void UnaryDecrExpr2():{}
+UnaryDecrExpr UnaryDecrExpr1():
+{   int startLine = JavaCharStream.getBeginLine();
+    Expr expr;
+}
 {
     <DECREMENT>
+    expr = Expr8()
+    { return new UnaryDecrExpr(startLine, expr, false); }
+}
+
+UnaryDecrExpr UnaryDecrExpr2(int startLine, Expr expr):
+{}
+{
+    <DECREMENT> { return new UnaryDecrExpr(startLine, expr, true); }
 }
 
 Expr VarExpr(int startLine, Expr lhs, String name):
 { Expr expr = null; }
 {
-     [   <L_BRACKET> expr = Expr() <R_BRACKET>
-        { return new ArrayExpr(startLine, lhs, name, expr); }
-     ]
-     { return new VarExpr(startLine, lhs, name); }
+    [   <L_BRACKET>
+        expr = Expr()
+        <R_BRACKET>
+       { return new ArrayExpr(startLine, lhs, name, expr); }
+    ]
+    { return new VarExpr(startLine, lhs, name); }
 
 }
 
