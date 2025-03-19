@@ -628,14 +628,14 @@ DeclStmt DeclStmt():
 }
 
 IfStmt IfStmt():
-{   int startLine = JavaCharStream.getBeginLine();
-    Expr condition;
+{   Expr condition;
     Stmt body;
     Stmt elseBody = null;
     int elseStartLine;
 }
 {
     <IF> <L_PAREN>
+    { int startLine = JavaCharStream.getBeginLine(); }
     condition = Expr()
     <R_PAREN>
     body = Stmt()
@@ -744,7 +744,7 @@ Expr Expr1():
 }
 {
     expr = Expr2()
-    rhs = Expr1a(startLine, expr)
+    rhs = Expr1a(expr)
     {
         if(rhs != null){
             return rhs;
@@ -753,13 +753,14 @@ Expr Expr1():
         }
     }}
 
-Expr Expr1a(int startLine, Expr lhs):
+Expr Expr1a(Expr lhs):
 {   BinaryLogicExpr expr = null;
     Expr rhs = null;
+    int startLine = JavaCharStream.getBeginLine();
 }
 {
     [   expr = BinaryLogicExpr2(startLine, lhs)
-        rhs = Expr1a(startLine, expr)
+        rhs = Expr1a(expr)
     ]
     {
         if(rhs != null){
@@ -985,15 +986,18 @@ Expr Expr9a(int startLine, Expr lhs):
     Expr recursiveExpr;
 }
 {
-    [
-        (   <DOT>
+    [   (   <DOT>
             methodNameToken = <ID>
             (   expr = DispatchExpr(
-                    startLine,
+                    JavaCharStream.getBeginLine(),
                     lhs,
                     methodNameToken.image
                 )
-              | expr = VarExpr(startLine, lhs, methodNameToken.image)
+              | expr = VarExpr(
+                    JavaCharStream.getBeginLine(),
+                    lhs,
+                    methodNameToken.image
+                )
             )
           | expr = UnaryIncrExpr2(startLine, lhs)
           | expr = UnaryDecrExpr2(startLine, lhs)
@@ -1012,15 +1016,16 @@ Expr Expr9b(int startLine):
     Expr expr = null;
     Expr rhs;
 } {
+    { int methodStartLine = JavaCharStream.getBeginLine(); }
     varIDToken = <ID>
     (   expr = DispatchExpr(
-            startLine,
-            new VarExpr(startLine, null, varIDToken.image),
+            methodStartLine,
+            new VarExpr(methodStartLine, null, "this"),
             varIDToken.image
         )
-      | expr = VarExpr(startLine, expr, varIDToken.image)
+      | expr = VarExpr(methodStartLine, expr, varIDToken.image)
     )
-    rhs = Expr9a(startLine, expr)
+    rhs = Expr9a(methodStartLine, expr)
     {   if(rhs != null){
             return rhs;
         } else {
@@ -1172,6 +1177,7 @@ ConstExpr ConstExpr():
   | token = <STRING_CONST>
    {   String string = token.image;
        string = string.substring(1, string.length() - 1);
+       string = string.replace("\\\"", "\"");
        return new ConstStringExpr(startLine, string);
    }
 }
