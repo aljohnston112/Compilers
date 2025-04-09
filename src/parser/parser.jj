@@ -23,6 +23,12 @@
    PARTICULAR PURPOSE. 
 */
 
+/**
+ * Carefully crafted by
+ * Rogitha Luecke
+ * Landen Hawley
+ * and the submitter
+ */
 options {
   JAVA_UNICODE_ESCAPE = true;
 //  DEBUG_PARSER = true;
@@ -1046,7 +1052,8 @@ Expr Expr10():
 Expr AssignExpr(int startLine, Expr lhs):
 { Expr expr; }
 {
-    <EQUALS> expr = Expr()
+    <EQUALS>
+    expr = Expr()
     {    if(lhs instanceof ArrayExpr){
             ArrayExpr arrayExpr = (ArrayExpr)lhs;
             return new ArrayAssignExpr(
