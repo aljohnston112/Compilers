@@ -24,6 +24,8 @@
 */
 
 import parser.*;
+import semant.*;
+import util.*;
 import ast.*;
 import visitor.*;
 import java.io.*;
@@ -35,10 +37,17 @@ import java.io.*;
 public class Main {
     /** Array for holding each input file name */
     private static String[] inFiles;
+    /** Boolean flags that indicate whether we should stop after 
+      * a particular phase.  If turned on Main prints out an 
+      * intermediate representation of the phase before exiting */
+    private static boolean stopAfterParsing, stopAfterSemant;
+    /** Debugging flags for each phase of the compiler */
+    private static boolean debugParser, debugSemant;
 
     /** Prints out a usage message to the screen */
     private static void showHelp() {
-	System.err.println("Usage: bantamc [-h] <input_files>");
+	System.err.println("Usage: bantamc [-h] ");
+	System.err.println("               [-dp] [-ds] [-sp] [-ss] <input_files>");
 	System.err.println("man bantamc for more details");
 	System.exit(1);
     }
@@ -47,8 +56,7 @@ public class Main {
       * @param args list of commandline arguments
       * */
     private static void processFlags(String[] args) {
-	// initialize inFiles to size of args, will probably be smaller,
-	// but args length gives upper bound
+	// initialize inFiles to size of args, will probably be smaller, but args length gives upper bound
 	inFiles = new String[args.length];
 	// cnt represents the number of input files found - initialize to 0
 	int cnt = 0;
@@ -63,9 +71,20 @@ public class Main {
 	    if (args[i].equals("-h"))
 		showHelp();
 
+	    // if -dp or -ds then set corresponding boolean to enable debugging for that phase
+	    else if (args[i].equals("-dp"))
+		debugParser = true;
+	    else if (args[i].equals("-ds"))
+		debugSemant = true;
+
+	    // if -sp then set corresponding boolean to stop compilation after that phase
+	    else if (args[i].equals("-sp"))
+		stopAfterParsing = true;
+
+	    // any other arguments must be input files
+	    
 	    // check if argument ends in .btm
-	    else if (args[i].length() >= 5 &&
-		     args[i].substring(args[i].length()-4).equals(".btm")) {
+	    else if (args[i].length() >= 5 && args[i].substring(args[i].length()-4).equals(".btm")) {
 		// if so then set next entry in inFiles
 		inFiles[cnt++] = args[i];
 	    }
@@ -73,12 +92,11 @@ public class Main {
 	    else {
 		// if we get to here then we have an illegal argument
 		// (we treat this as a bad input file name)
-		System.err.println(
-			    "Usage error: bad input file name: " + args[i]);
-		System.err.println(
-			    "             file names must end with '.btm'");
+		System.err.println("Usage error: bad input file name: " + args[i]);
+		System.err.println("             file names must end with '.btm'");
 		showHelp();
 	    }
+	    
 	}
 
 	// final check: make sure at least one input file was specified
@@ -87,7 +105,7 @@ public class Main {
 	    showHelp();
 	}
 
-	// finally, resize inFiles to the # of specified input files (i.e., cnt)
+	// finally, resize inFiles to the number of specified input files (i.e., cnt)
 	String[] tmp = inFiles;
 	inFiles = new String[cnt];
 	for (int i = 0; i < cnt; i++)
@@ -95,31 +113,48 @@ public class Main {
     }
 
     /** Main method, which drives compilation
-      * builds and runs each phase of the compiler (stops at parsing for A3)
+      * builds and runs each phase of the compiler
       * @param args list of commandline arguments 
       * */
+
     public static void main(String [] args) {
 	// process flags
 	processFlags(args);
- 
-	try 
-	{
-	    // parsing: assignment 3
-	    Parser parser = new Parser(inFiles, true);
+
+	try {
+
+	    // parsing: Assignment 3
+	    Parser parser = new Parser(inFiles, debugParser);
 	    Program program = parser.parse();
 
-	    PrintVisitor visitor = 
-		new PrintVisitor(/*start at indent 0*/ 0, 
-				 /*increment by 4 each indent level*/ 4);
+	    if (stopAfterParsing) {
+		// if stopAfterParsing==true, then print AST and exit
+		PrintVisitor visitor =
+		    new PrintVisitor(/*start at indent 0*/0, 
+		                     /*increment by 4 each indent level*/4);
 		visitor.visit(program);
 		System.exit(0);
-	   
+	    }
+
+	    // semantic analysis: Assignment 4
+	    SemanticAnalyzer semanticAnalyzer =
+		  new SemanticAnalyzer(program, debugSemant);
+	    ClassTreeNode classTree = semanticAnalyzer.analyze();
+
+	    PrintVisitor visitor =
+		new PrintVisitor(/*start at indent 0*/0, 
+		                 /*increment by 4 each indent level*/4);
+	    visitor.visit(program);
+	    System.exit(0);
+
+	    // code generation: Assignment 5
+
 	}
-    
+
+	   
 	catch (Exception e) {
 	    e.printStackTrace();
-	    System.err.println(
-		    "Internal error within compiler: stopping compilation");
+	    System.err.println("Internal error within compiler: stopping compilation");
 	    System.exit(1);
 	}
     }
