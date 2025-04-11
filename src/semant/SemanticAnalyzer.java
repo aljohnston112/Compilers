@@ -368,7 +368,28 @@ public class SemanticAnalyzer {
      * parent class (since child may use symbols in superclass).
      */
     private void buildSymbolTable() {
-        // complete this method
+        // TODO complete this method
+        ClassTreeNode currentNode = classMap.get("Object");
+        ClassEnvVisitor classEnvVisitor =
+                new ClassEnvVisitor(classMap);
+        buildSymbolTable(
+                classEnvVisitor,
+                currentNode
+        );
+    }
+
+    private void buildSymbolTable(
+            ClassEnvVisitor classEnvVisitor,
+            ClassTreeNode node
+    ){
+        classEnvVisitor.visit(node.getASTNode());
+        Iterator<ClassTreeNode> children = node.getChildrenList();
+        while(children.hasNext()){
+            buildSymbolTable(
+                    classEnvVisitor,
+                    children.next()
+            );
+        }
     }
 
     /**
