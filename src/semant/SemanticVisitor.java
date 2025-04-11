@@ -7,8 +7,10 @@ import ast.Method;
 import util.ClassTreeNode;
 import visitor.Visitor;
 
+import java.util.Arrays;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.List;
 
 public class SemanticVisitor extends Visitor {
 
@@ -19,10 +21,36 @@ public class SemanticVisitor extends Visitor {
         this.classMap = classMap;
     }
 
+    protected boolean hasValidName(String name) {
+        List<String> keywords = Arrays.asList(
+                "boolean",
+                "break",
+                "class",
+                "else",
+                "extends",
+                "false",
+                "for",
+                "if",
+                "instanceof",
+                "new",
+                "null",
+                "return",
+                "super",
+                "this",
+                "true",
+                "while"
+        );
+        return !keywords.contains(name);
+    }
+
     protected boolean typeExists(String type) {
-        return type.equals("boolean") ||
-                type.equals("int") ||
-                classMap.containsKey(type);
+        String type_ = type;
+        if(type.endsWith("[]")){
+            type_ = type.substring(0, type.length() - 2);
+        }
+        return type_.equals("boolean") ||
+                type_.equals("int") ||
+                classMap.containsKey(type_);
     }
 
     private static boolean formalsMatch(

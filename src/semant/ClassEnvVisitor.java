@@ -4,9 +4,7 @@ import ast.*;
 import util.ClassTreeNode;
 import util.SymbolTable;
 
-import java.util.Arrays;
 import java.util.Hashtable;
-import java.util.List;
 
 public class ClassEnvVisitor extends SemanticVisitor {
 
@@ -26,11 +24,16 @@ public class ClassEnvVisitor extends SemanticVisitor {
         classTreeNode = classMap.get(node.getName());
         SymbolTable methodSymbolTable =
                 classTreeNode.getMethodSymbolTable();
+        SymbolTable varSymbolTable =
+                classTreeNode.getVarSymbolTable();
         methodSymbolTable.enterScope();
+        varSymbolTable.enterScope();
         node.getMemberList().accept(this);
-        // TODO this will make parent lookups fail
-        // methodSymbolTable.exitScope();
-        return null;
+
+       // TODO these will make parent lookups fail
+       // methodSymbolTable.exitScope();
+       // varSymbolTable.exitScope();
+            return null;
     }
 
     /**
@@ -40,28 +43,9 @@ public class ClassEnvVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(Method methodNode) {
-        List<String> keywords = Arrays.asList(
-                "boolean",
-                "break",
-                "class",
-                "else",
-                "extends",
-                "false",
-                "for",
-                "if",
-                "instanceof",
-                "new",
-                "null",
-                "return",
-                "super",
-                "this",
-                "true",
-                "while"
-        );
-
         String methodName = methodNode.getName();
-        if (keywords.contains(methodName)) {
-            // TODO Method name is a reserved keyword
+        if (!hasValidName(methodName)) {
+            // TODO Invalid method name
             return null;
         }
 
@@ -94,6 +78,32 @@ public class ClassEnvVisitor extends SemanticVisitor {
                 methodNode.getName(),
                 methodNode
         );
+        return null;
+    }
+
+    /** Visit a field node
+     * @param node the field node
+     * @return result of the visit
+     * */
+    public Object visit(Field node) {
+        String fieldName = node.getName();
+        if (!hasValidName(fieldName)) {
+            // TODO Invalid method name
+            return null;
+        }
+
+        SymbolTable varSymbolTable = classTreeNode.getVarSymbolTable();
+        if (varSymbolTable.peek(fieldName) != null) {
+            // TODO Var was already declared
+            return null;
+        }
+
+        if(!typeExists(node.getType())){
+            // TODO Type does not exist
+            return null;
+        }
+        varSymbolTable.add("this." + fieldName, node);
+        varSymbolTable.add(fieldName, node);
         return null;
     }
 
