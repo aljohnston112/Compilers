@@ -368,7 +368,6 @@ public class SemanticAnalyzer {
      * parent class (since child may use symbols in superclass).
      */
     private void buildSymbolTable() {
-        // TODO complete this method
         ClassTreeNode currentNode = classMap.get("Object");
         ClassEnvVisitor classEnvVisitor =
                 new ClassEnvVisitor(classMap);
@@ -378,6 +377,16 @@ public class SemanticAnalyzer {
         );
     }
 
+    /**
+     * Helper method for recursively visiting subclasses
+     * after the superclasses for them have had their
+     * symbol tables built.
+     * @param classEnvVisitor The visitor that will build
+     *                        the symbol tables.
+     * @param node The current class tree node.
+     *             It's symbol table will be built,
+     *             followed by its child classes.
+     */
     private void buildSymbolTable(
             ClassEnvVisitor classEnvVisitor,
             ClassTreeNode node
@@ -396,7 +405,35 @@ public class SemanticAnalyzer {
      * Check that Main class and main() method are defined correctly
      */
     private void checkMain() {
-        // complete this method
+        // TODO complete this method
+        ClassTreeNode mainNode = classMap.get("Main");
+        if(mainNode == null){
+            // TODO Main class not found
+            System.out.println("Main class not found");
+            return;
+        }
+        Object mainSymbol =
+                mainNode.getMethodSymbolTable().lookup("main");
+        if(mainSymbol == null){
+            // TODO main method not found
+            return;
+        }
+        if(!(mainSymbol instanceof Method mainMethod)){
+            // TODO main symbol was not a method
+            return;
+        }
+        if(!mainMethod.getName().equals("main")){
+            // TODO this should never happen
+            throw new RuntimeException("main symbol misnamed");
+        }
+        if(mainMethod.getFormalList().getSize() != 0){
+            // TODO main method had parameters
+            return;
+        }
+        if(!mainMethod.getReturnType().equals("void")){
+            // TODO main had the wrong return type
+            return;
+        }
     }
 
     /**

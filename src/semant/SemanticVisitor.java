@@ -16,7 +16,6 @@ public class SemanticVisitor extends Visitor {
 
     final Hashtable<String, ClassTreeNode> classMap;
 
-
     public SemanticVisitor(Hashtable<String, ClassTreeNode> classMap) {
         this.classMap = classMap;
     }
