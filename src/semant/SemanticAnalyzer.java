@@ -284,7 +284,6 @@ public class SemanticAnalyzer {
         // (1) build class tree nodes, add nodes to
         //     the mapping, and check for duplicate class names
         Iterator<ASTNode> it = classList.getIterator();
-        List<ClassTreeNode> newClassTreeNodes = new ArrayList<>();
         while (it.hasNext()) {
             ASTNode node = it.next();
             if (node instanceof Class_ classNode) {
@@ -296,7 +295,6 @@ public class SemanticAnalyzer {
                             classMap
                     );
                     classMap.put(classNode.getName(), classTreeNode);
-                    newClassTreeNodes.add(classTreeNode);
                 } else {
                     System.out.println("Duplicate detected");
                     // TODO ???? Duplicate class
@@ -306,7 +304,7 @@ public class SemanticAnalyzer {
 
         // (2) set parent links
         //     of the nodes, and check if parent exists
-        for (ClassTreeNode classTreeNode : newClassTreeNodes) {
+        for (ClassTreeNode classTreeNode : classMap.values()) {
             String parentClassName =
                     classTreeNode.getASTNode().getParent();
             if (parentClassName != null) {
@@ -320,9 +318,10 @@ public class SemanticAnalyzer {
                 }
             } else {
                 // TODO do not think this should happen
-                throw new RuntimeException(
-                        "Parent was null"
-                );
+                if (!classTreeNode.getName().equals("Object"))
+                    throw new RuntimeException(
+                            "Parent was null"
+                    );
             }
         }
 
@@ -375,11 +374,11 @@ public class SemanticAnalyzer {
                 root
         );
 
-        for(String key: classMap.keySet()){
+        for (String key : classMap.keySet()) {
             ClassTreeNode currentNode = classMap.get(key);
             int number_of_fields =
                     currentNode.getVarSymbolTable().getSize() / 2;
-            if(number_of_fields > MAX_NUM_FIELDS){
+            if (number_of_fields > MAX_NUM_FIELDS) {
                 // TODO Too many fields in class
             }
         }
@@ -389,19 +388,20 @@ public class SemanticAnalyzer {
      * Helper method for recursively visiting subclasses
      * after the superclasses for them have had their
      * symbol tables built.
+     *
      * @param classEnvVisitor The visitor that will build
      *                        the symbol tables.
-     * @param node The current class tree node.
-     *             It's symbol table will be built,
-     *             followed by its child classes.
+     * @param node            The current class tree node.
+     *                        It's symbol table will be built,
+     *                        followed by its child classes.
      */
     private void buildSymbolTable(
             ClassEnvVisitor classEnvVisitor,
             ClassTreeNode node
-    ){
+    ) {
         classEnvVisitor.visit(node.getASTNode());
         Iterator<ClassTreeNode> children = node.getChildrenList();
-        while(children.hasNext()){
+        while (children.hasNext()) {
             buildSymbolTable(
                     classEnvVisitor,
                     children.next()
@@ -415,30 +415,30 @@ public class SemanticAnalyzer {
     private void checkMain() {
         // TODO complete this method
         ClassTreeNode mainNode = classMap.get("Main");
-        if(mainNode == null){
+        if (mainNode == null) {
             // TODO Main class not found
             System.out.println("Main class not found");
             return;
         }
         Object mainSymbol =
                 mainNode.getMethodSymbolTable().lookup("main");
-        if(mainSymbol == null){
+        if (mainSymbol == null) {
             // TODO main method not found
             return;
         }
-        if(!(mainSymbol instanceof Method mainMethod)){
+        if (!(mainSymbol instanceof Method mainMethod)) {
             // TODO main symbol was not a method
             return;
         }
-        if(!mainMethod.getName().equals("main")){
+        if (!mainMethod.getName().equals("main")) {
             // TODO this should never happen
             throw new RuntimeException("main symbol misnamed");
         }
-        if(mainMethod.getFormalList().getSize() != 0){
+        if (mainMethod.getFormalList().getSize() != 0) {
             // TODO main method had parameters
             return;
         }
-        if(!mainMethod.getReturnType().equals("void")){
+        if (!mainMethod.getReturnType().equals("void")) {
             // TODO main had the wrong return type
             return;
         }

@@ -4,8 +4,7 @@ import ast.*;
 import util.ClassTreeNode;
 import util.SymbolTable;
 
-import java.util.Hashtable;
-import java.util.Iterator;
+import java.util.*;
 
 public class TypeCheckVisitor extends SemanticVisitor {
 
@@ -17,10 +16,12 @@ public class TypeCheckVisitor extends SemanticVisitor {
         super(classMap);
     }
 
-    /** Visit an AST node (should never be called)
+    /**
+     * Visit an AST node (should never be called)
+     *
      * @param node the AST node
      * @return result of the visit
-     * */
+     */
     public Object visit(ASTNode node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -28,10 +29,12 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit a list node (should never be called)
+    /**
+     * Visit a list node (should never be called)
+     *
      * @param node the list node
      * @return result of the visit
-     * */
+     */
     public Object visit(ListNode node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -39,21 +42,25 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit a program node
+    /**
+     * Visit a program node
+     *
      * @param node the program node
      * @return result of the visit
-     * */
+     */
     public Object visit(Program node) {
         node.getClassList().accept(this);
         return null;
     }
 
-    /** Visit a list node of classes
+    /**
+     * Visit a list node of classes
+     *
      * @param node the class list node
      * @return result of the visit
-     * */
+     */
     public Object visit(ClassList node) {
-        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext();)
+        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext(); )
             it.next().accept(this);
         return null;
     }
@@ -70,20 +77,24 @@ public class TypeCheckVisitor extends SemanticVisitor {
         return null;
     }
 
-    /** Visit a list node of members
+    /**
+     * Visit a list node of members
+     *
      * @param node the member list node
      * @return result of the visit
-     * */
+     */
     public Object visit(MemberList node) {
-        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext();)
+        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext(); )
             it.next().accept(this);
         return null;
     }
 
-    /** Visit a member node (should never be called)
+    /**
+     * Visit a member node (should never be called)
+     *
      * @param node the member node
      * @return result of the visit
-     * */
+     */
     public Object visit(Member node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -91,58 +102,94 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit a field node
+    /**
+     * Visit a field node
+     *
      * @param node the field node
      * @return result of the visit
-     * */
+     */
     public Object visit(Field node) {
         if (node.getInit() != null)
             node.getInit().accept(this);
         return null;
     }
 
-    /** Visit a method node
+    /**
+     * Visit a method node
+     *
      * @param node the method node
      * @return result of the visit
-     * */
+     */
     public Object visit(Method node) {
+        classTreeNode.getMethodSymbolTable().enterScope();
+        classTreeNode.getVarSymbolTable().enterScope();
         node.getFormalList().accept(this);
         node.getStmtList().accept(this);
+        classTreeNode.getMethodSymbolTable().exitScope();
+        classTreeNode.getVarSymbolTable().exitScope();
         return null;
     }
 
-    /** Visit a list node of formals
+    /**
+     * Visit a list node of formals
+     *
      * @param node the formal list node
      * @return result of the visit
-     * */
+     */
     public Object visit(FormalList node) {
-        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext();)
-            it.next().accept(this);
+        Set<String> formalNames = new HashSet<>();
+        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext(); ) {
+            Formal formalNode = (Formal) it.next();
+            String formalName = formalNode.getName();
+            if (!((Boolean) formalNode.accept(this))) {
+                // TODO invalid formal name
+                return null;
+            }
+            if (!formalNames.add(formalName)) {
+                // TODO duplicate formal name
+                return null;
+            }
+            classTreeNode.getVarSymbolTable().add(
+                    formalName,
+                    formalNode
+            );
+        }
         return null;
     }
 
-    /** Visit a formal node
+    /**
+     * Visit a formal node
+     *
      * @param node the formal node
-     * @return result of the visit
-     * */
+     * @return True if the formal has a valid name, else False.
+     */
     public Object visit(Formal node) {
-        return null;
+        if (!hasValidName(node.getName())) {
+            // TODO Invalid formal name
+            return false;
+        }
+
+        return true;
     }
 
-    /** Visit a list node of statements
+    /**
+     * Visit a list node of statements
+     *
      * @param node the statement list node
      * @return result of the visit
-     * */
+     */
     public Object visit(StmtList node) {
-        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext();)
+        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext(); )
             it.next().accept(this);
         return null;
     }
 
-    /** Visit a statement node (should never be calle)
+    /**
+     * Visit a statement node (should never be calle)
+     *
      * @param node the statement node
      * @return result of the visit
-     * */
+     */
     public Object visit(Stmt node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -150,28 +197,36 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit a declaration statement node
+    /**
+     * Visit a declaration statement node
+     *
      * @param node the declaration statement node
      * @return result of the visit
-     * */
+     */
     public Object visit(DeclStmt node) {
         node.getInit().accept(this);
         return null;
     }
 
-    /** Visit an expression statement node
+    /**
+     * Visit an expression statement node
+     *
      * @param node the expression statement node
      * @return result of the visit
-     * */
+     */
     public Object visit(ExprStmt node) {
-        node.getExpr().accept(this);
+        node.getExpr().setExprType(
+                (String) node.getExpr().accept(this)
+        );
         return null;
     }
 
-    /** Visit an if statement node
+    /**
+     * Visit an if statement node
+     *
      * @param node the if statement node
      * @return result of the visit
-     * */
+     */
     public Object visit(IfStmt node) {
         node.getPredExpr().accept(this);
         node.getThenStmt().accept(this);
@@ -179,20 +234,24 @@ public class TypeCheckVisitor extends SemanticVisitor {
         return null;
     }
 
-    /** Visit a while statement node
+    /**
+     * Visit a while statement node
+     *
      * @param node the while statement node
      * @return result of the visit
-     * */
+     */
     public Object visit(WhileStmt node) {
         node.getPredExpr().accept(this);
         node.getBodyStmt().accept(this);
         return null;
     }
 
-    /** Visit a for statement node
+    /**
+     * Visit a for statement node
+     *
      * @param node the for statement node
      * @return result of the visit
-     * */
+     */
     public Object visit(ForStmt node) {
         if (node.getInitExpr() != null)
             node.getInitExpr().accept(this);
@@ -204,47 +263,57 @@ public class TypeCheckVisitor extends SemanticVisitor {
         return null;
     }
 
-    /** Visit a break statement node
+    /**
+     * Visit a break statement node
+     *
      * @param node the break statement node
      * @return result of the visit
-     * */
+     */
     public Object visit(BreakStmt node) {
         return null;
     }
 
-    /** Visit a block statement node
+    /**
+     * Visit a block statement node
+     *
      * @param node the block statement node
      * @return result of the visit
-     * */
+     */
     public Object visit(BlockStmt node) {
         node.getStmtList().accept(this);
         return null;
     }
 
-    /** Visit a return statement node
+    /**
+     * Visit a return statement node
+     *
      * @param node the return statement node
      * @return result of the visit
-     * */
+     */
     public Object visit(ReturnStmt node) {
         if (node.getExpr() != null)
             node.getExpr().accept(this);
         return null;
     }
 
-    /** Visit a list node of expressions
+    /**
+     * Visit a list node of expressions
+     *
      * @param node the expression list node
      * @return result of the visit
-     * */
+     */
     public Object visit(ExprList node) {
-        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext();)
+        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext(); )
             it.next().accept(this);
         return null;
     }
 
-    /** Visit an expression node (should never be called)
+    /**
+     * Visit an expression node (should never be called)
+     *
      * @param node the expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(Expr node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -252,74 +321,150 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit a dispatch expression node
+    /**
+     * Visit a dispatch expression node
+     *
      * @param node the dispatch expression node
-     * @return result of the visit
-     * */
+     * @return The type of the return value as a string.
+     */
     public Object visit(DispatchExpr node) {
-        node.getRefExpr().accept(this);
-        node.getActualList().accept(this);
-        return null;
+        // Check the ref
+        Expr refNode = node.getRefExpr();
+        String refType = (String) refNode.accept(this);
+        if (refType.equals("void") || isPrimitive(refType)) {
+            // TODO ref is not a reference
+            node.setExprType("Object");
+            return node.getExprType();
+        }
+
+        // Check that the method is defined
+        String methodName = node.getMethodName();
+        ClassTreeNode refClassNode = classMap.get(refType);
+        ASTNode methodNode = (ASTNode) refClassNode
+                .getMethodSymbolTable()
+                .lookup(methodName);
+        if (!(methodNode instanceof Method method)) {
+            // TODO method was not defined for the class
+            node.setExprType("Object");
+            return node.getExprType();
+        }
+
+
+        ExprList actualList = node.getActualList();
+        actualList.accept(this);
+        FormalList formalList = method.getFormalList();
+        Iterator<ASTNode> formalIt = formalList.getIterator();
+        for (Iterator<ASTNode> it = actualList.getIterator(); it.hasNext(); ) {
+            Expr parameter = (Expr) it.next();
+            if (!formalIt.hasNext()) {
+                // TODO Wrong number of parameters
+                node.setExprType("Object");
+                return node.getExprType();
+            }
+            Formal formal = (Formal) formalIt.next();
+            if(!typeExists(parameter.getExprType()) ||
+                    !typeExists(formal.getType())
+            ){
+                // TODO Parameter cannot be void
+                node.setExprType("Object");
+                return node.getExprType();
+            }
+
+            if (!typeConforms(parameter.getExprType(), formal.getType())) {
+                // TODO non-conforming parameter type
+                node.setExprType("Object");
+                return node.getExprType();
+            }
+        }
+        if (formalIt.hasNext()) {
+            // TODO Wrong number of parameters
+            node.setExprType("Object");
+            return node.getExprType();
+        }
+
+        node.setExprType(method.getReturnType());
+        return node.getExprType();
     }
 
-    /** Visit a new expression node
+    /**
+     * Visit a new expression node
+     *
      * @param node the new expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(NewExpr node) {
-        return null;
+        String nodeType = node.getType();
+        if (isPrimitive(nodeType) || !classMap.containsKey(nodeType)) {
+            // TODO not a valid reference
+            node.setExprType("Object");
+        } else {
+            node.setExprType(nodeType);
+        }
+        return node.getExprType();
     }
 
-    /** Visit a new array expression node
+    /**
+     * Visit a new array expression node
+     *
      * @param node the new array expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(NewArrayExpr node) {
         node.getSize().accept(this);
         return null;
     }
 
-    /** Visit an instanceof expression node
+    /**
+     * Visit an instanceof expression node
+     *
      * @param node the instanceof expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(InstanceofExpr node) {
         node.getExpr().accept(this);
         return null;
     }
 
-    /** Visit a cast expression node
+    /**
+     * Visit a cast expression node
+     *
      * @param node the cast expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(CastExpr node) {
         node.getExpr().accept(this);
         return null;
     }
 
-    /** Visit an assignment expression node
+    /**
+     * Visit an assignment expression node
+     *
      * @param node the assignment expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(AssignExpr node) {
         node.getExpr().accept(this);
         return null;
     }
 
-    /** Visit an array assignment expression node
+    /**
+     * Visit an array assignment expression node
+     *
      * @param node the array assignment expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(ArrayAssignExpr node) {
         node.getIndex().accept(this);
         node.getExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary expression node (should never be called)
+    /**
+     * Visit a binary expression node (should never be called)
+     *
      * @param node the binary expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryExpr node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -327,11 +472,13 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit a binary comparison expression node
+    /**
+     * Visit a binary comparison expression node
      * (should never be called)
+     *
      * @param node the binary comparison expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryCompExpr node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -339,74 +486,88 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit a binary comparison equals expression node
+    /**
+     * Visit a binary comparison equals expression node
+     *
      * @param node the binary comparison equals expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryCompEqExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary comparison not equals expression node
+    /**
+     * Visit a binary comparison not equals expression node
+     *
      * @param node the binary comparison not equals expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryCompNeExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary comparison less than expression node
+    /**
+     * Visit a binary comparison less than expression node
+     *
      * @param node the binary comparison less than expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryCompLtExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary comparison less than or equal to expression node
+    /**
+     * Visit a binary comparison less than or equal to expression node
+     *
      * @param node the binary comparison less than or equal to
      *             expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryCompLeqExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary comparison greater than expression node
+    /**
+     * Visit a binary comparison greater than expression node
+     *
      * @param node the binary comparison greater than expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryCompGtExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary comparison greater than or equal to
-     *  expression node
+    /**
+     * Visit a binary comparison greater than or equal to
+     * expression node
+     *
      * @param node the binary comparison greater to or equal to
      *             expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryCompGeqExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary arithmetic expression node
+    /**
+     * Visit a binary arithmetic expression node
      * (should never be called)
+     *
      * @param node the binary arithmetic expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithExpr node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -414,60 +575,72 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit a binary arithmetic plus expression node
+    /**
+     * Visit a binary arithmetic plus expression node
+     *
      * @param node the binary arithmetic plus expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithPlusExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary arithmetic minus expression node
+    /**
+     * Visit a binary arithmetic minus expression node
+     *
      * @param node the binary arithmetic minus expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithMinusExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary arithmetic times expression node
+    /**
+     * Visit a binary arithmetic times expression node
+     *
      * @param node the binary arithmetic times expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithTimesExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary arithmetic divide expression node
+    /**
+     * Visit a binary arithmetic divide expression node
+     *
      * @param node the binary arithmetic divide expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithDivideExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary arithmetic modulus expression node
+    /**
+     * Visit a binary arithmetic modulus expression node
+     *
      * @param node the binary arithmetic modulus expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithModulusExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary logical expression node (should never be called)
+    /**
+     * Visit a binary logical expression node (should never be called)
+     *
      * @param node the binary logical expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryLogicExpr node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -475,30 +648,36 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit a binary logical AND expression node
+    /**
+     * Visit a binary logical AND expression node
+     *
      * @param node the binary logical AND expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryLogicAndExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a binary logical OR expression node
+    /**
+     * Visit a binary logical OR expression node
+     *
      * @param node the binary logical OR expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryLogicOrExpr node) {
         node.getLeftExpr().accept(this);
         node.getRightExpr().accept(this);
         return null;
     }
 
-    /** Visit a unary expression node
+    /**
+     * Visit a unary expression node
+     *
      * @param node the unary expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(UnaryExpr node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -506,56 +685,68 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit a unary negation expression node
+    /**
+     * Visit a unary negation expression node
+     *
      * @param node the unary negation expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(UnaryNegExpr node) {
         node.getExpr().accept(this);
         return null;
     }
 
-    /** Visit a unary NOT expression node
+    /**
+     * Visit a unary NOT expression node
+     *
      * @param node the unary NOT expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(UnaryNotExpr node) {
         node.getExpr().accept(this);
         return null;
     }
 
-    /** Visit a unary increment expression node
+    /**
+     * Visit a unary increment expression node
+     *
      * @param node the unary increment expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(UnaryIncrExpr node) {
         node.getExpr().accept(this);
         return null;
     }
 
-    /** Visit a unary decrement expression node
+    /**
+     * Visit a unary decrement expression node
+     *
      * @param node the unary decrement expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(UnaryDecrExpr node) {
         node.getExpr().accept(this);
         return null;
     }
 
-    /** Visit a variable expression node
+    /**
+     * Visit a variable expression node
+     *
      * @param node the variable expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(VarExpr node) {
         if (node.getRef() != null)
             node.getRef().accept(this);
         return null;
     }
 
-    /** Visit an array expression node
+    /**
+     * Visit an array expression node
+     *
      * @param node the array expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(ArrayExpr node) {
         if (node.getRef() != null)
             node.getRef().accept(this);
@@ -563,10 +754,12 @@ public class TypeCheckVisitor extends SemanticVisitor {
         return null;
     }
 
-    /** Visit a constant expression node (should never be called)
+    /**
+     * Visit a constant expression node (should never be called)
+     *
      * @param node the constant expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(ConstExpr node) {
         throw new RuntimeException(
                 "This visitor method should not be called " +
@@ -574,28 +767,35 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    /** Visit an int constant expression node
+    /**
+     * Visit an int constant expression node
+     *
      * @param node the int constant expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(ConstIntExpr node) {
         return null;
     }
 
-    /** Visit a boolean constant expression node
+    /**
+     * Visit a boolean constant expression node
+     *
      * @param node the boolean constant expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(ConstBooleanExpr node) {
         return null;
     }
 
-    /** Visit a string constant expression node
+    /**
+     * Visit a string constant expression node
+     *
      * @param node the string constant expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(ConstStringExpr node) {
-        return null;
+        node.setExprType("String");
+        return node.getExprType();
     }
 
 }

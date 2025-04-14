@@ -20,7 +20,7 @@ public class SemanticVisitor extends Visitor {
         this.classMap = classMap;
     }
 
-    protected boolean hasValidName(String name) {
+    protected static boolean hasValidName(String name) {
         List<String> keywords = Arrays.asList(
                 "boolean",
                 "break",
@@ -42,14 +42,33 @@ public class SemanticVisitor extends Visitor {
         return !keywords.contains(name);
     }
 
+    protected boolean typeConforms(String sub, String sup) {
+        if (sub.equals(sup)) {
+            return true;
+        }
+
+        ClassTreeNode subNode = classMap.get(sub);
+        ClassTreeNode superNode = classMap.get(sup);
+        if (subNode == null || superNode == null) {
+            return false;
+        }
+        ClassTreeNode parent = subNode.getParent();
+        while (parent != null && !parent.getName().equals(sup)) {
+            parent = parent.getParent();
+        }
+        return parent != null && parent.getName().equals(sup);
+    }
+
     protected boolean typeExists(String type) {
         String type_ = type;
-        if(type.endsWith("[]")){
+        if (type.endsWith("[]")) {
             type_ = type.substring(0, type.length() - 2);
         }
-        return type_.equals("boolean") ||
-                type_.equals("int") ||
-                classMap.containsKey(type_);
+        return isPrimitive(type_) || classMap.containsKey(type_);
+    }
+
+    static boolean isPrimitive(String type) {
+        return type.equals("boolean") || type.equals("int");
     }
 
     private static boolean formalsMatch(
@@ -86,7 +105,7 @@ public class SemanticVisitor extends Visitor {
         ClassTreeNode thisClass = classMap.get(className);
         ClassTreeNode parentClass = thisClass.getParent();
         Object lookedUpNode = null;
-        while(lookedUpNode == null && parentClass != null){
+        while (lookedUpNode == null && parentClass != null) {
             lookedUpNode = parentClass
                     .getMethodSymbolTable()
                     .lookup(methodNode.getName());
