@@ -368,13 +368,21 @@ public class SemanticAnalyzer {
      * parent class (since child may use symbols in superclass).
      */
     private void buildSymbolTable() {
-        ClassTreeNode currentNode = classMap.get("Object");
         ClassEnvVisitor classEnvVisitor =
                 new ClassEnvVisitor(classMap);
         buildSymbolTable(
                 classEnvVisitor,
-                currentNode
+                root
         );
+
+        for(String key: classMap.keySet()){
+            ClassTreeNode currentNode = classMap.get(key);
+            int number_of_fields =
+                    currentNode.getVarSymbolTable().getSize() / 2;
+            if(number_of_fields > MAX_NUM_FIELDS){
+                // TODO Too many fields in class
+            }
+        }
     }
 
     /**
@@ -440,7 +448,10 @@ public class SemanticAnalyzer {
      * Type check each class member
      */
     private void typeCheck() {
-        // complete this method
+        // TODO complete this method
+        TypeCheckVisitor typeCheckVisitor =
+                new TypeCheckVisitor(classMap);
+        typeCheckVisitor.visit(program);
     }
 
 }
