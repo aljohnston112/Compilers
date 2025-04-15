@@ -2,6 +2,7 @@ package semant;
 
 import ast.*;
 import util.ClassTreeNode;
+import util.ErrorHandler;
 import util.SymbolTable;
 
 import java.util.*;
@@ -9,11 +10,14 @@ import java.util.*;
 public class TypeCheckVisitor extends SemanticVisitor {
 
     ClassTreeNode classTreeNode;
+    final ErrorHandler errorHandler;
 
     public TypeCheckVisitor(
-            Hashtable<String, ClassTreeNode> classMap
+            Hashtable<String, ClassTreeNode> classMap,
+            ErrorHandler errorHandler
     ) {
         super(classMap);
+        this.errorHandler = errorHandler;
     }
 
     /**
@@ -124,7 +128,19 @@ public class TypeCheckVisitor extends SemanticVisitor {
         classTreeNode.getMethodSymbolTable().enterScope();
         classTreeNode.getVarSymbolTable().enterScope();
         node.getFormalList().accept(this);
-        node.getStmtList().accept(this);
+        String returnType = (String) node.getStmtList().accept(this);
+        if (!typeConforms(returnType, node.getReturnType())) {
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classTreeNode.getASTNode().getFilename(),
+                    node.getStmtList().getLineNum() +
+                            node.getStmtList().getSize(),
+                    "return type '" + returnType + "' " +
+                            "is not compatible with declared return type " +
+                            "'" + node.getReturnType() + "' in method " +
+                            "'" + node.getName() + "'"
+            );
+        }
         classTreeNode.getMethodSymbolTable().exitScope();
         classTreeNode.getVarSymbolTable().exitScope();
         return null;
@@ -179,9 +195,22 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(StmtList node) {
-        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext(); )
-            it.next().accept(this);
-        return null;
+        String returnType = "void";
+        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext(); ) {
+            Stmt stmt = (Stmt) it.next();
+            stmt.accept(this);
+            if (stmt instanceof ReturnStmt returnStmt) {
+                Expr expr = returnStmt.getExpr();
+                if (expr != null) {
+                    returnType = expr.getExprType();
+                }
+                if (it.hasNext()) {
+                    // TODO return was not the last statement
+                    break;
+                }
+            }
+        }
+        return returnType;
     }
 
     /**
@@ -204,8 +233,22 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(DeclStmt node) {
-        node.getInit().accept(this);
-        return null;
+        if (!hasValidName(node.getName())) {
+            // TODO bad var name
+        }
+        if (!typeExists(node.getType())) {
+            // TODO type does not exist
+        }
+        if (classTreeNode.getVarSymbolTable().peek(node.getName()) != null) {
+            // TODO duplicate name
+        }
+        String rhsType = (String) node.getInit().accept(this);
+        if (!typeConforms(rhsType, node.getType())) {
+            // TODO rhs type does not match lhs
+        }
+        classTreeNode.getVarSymbolTable().add(node.getName(), node);
+
+        return node.getType();
     }
 
     /**
@@ -291,8 +334,10 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(ReturnStmt node) {
-        if (node.getExpr() != null)
-            node.getExpr().accept(this);
+        Expr expr = node.getExpr();
+        if (expr != null) {
+            return expr.accept(this);
+        }
         return null;
     }
 
@@ -362,9 +407,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
                 return node.getExprType();
             }
             Formal formal = (Formal) formalIt.next();
-            if(!typeExists(parameter.getExprType()) ||
+            if (!typeExists(parameter.getExprType()) ||
                     !typeExists(formal.getType())
-            ){
+            ) {
                 // TODO Parameter cannot be void
                 node.setExprType("Object");
                 return node.getExprType();
@@ -410,8 +455,20 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(NewArrayExpr node) {
-        node.getSize().accept(this);
-        return null;
+        String type = node.getType();
+        if (!isReferenceType(type)) {
+            // TODO not a reference type
+            node.setExprType("Object[]");
+        } else {
+            // TODO currently this type is not ended with []
+            // may bee a bug in the parser
+            node.setExprType(type);
+        }
+        String sizeType = (String) node.getSize().accept(this);
+        if(!sizeType.equals("int")){
+            // TODO array index was not an int
+        }
+        return type;
     }
 
     /**
@@ -454,9 +511,18 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(ArrayAssignExpr node) {
-        node.getIndex().accept(this);
-        node.getExpr().accept(this);
-        return null;
+        String indexType = (String) node.getIndex().accept(this);
+        if (!indexType.equals("int")) {
+            // TODO index is not an int
+        }
+        node.setExprType(
+                (String) node.getExpr().accept(this)
+        );
+        classTreeNode.getVarSymbolTable().add(
+                node.getName(),
+                node
+        );
+        return node.getExprType();
     }
 
     /**
@@ -618,9 +684,15 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryArithDivideExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        String lhsType = (String) node.getLeftExpr().accept(this);
+        String rhsType = (String) node.getRightExpr().accept(this);
+        if (!lhsType.equals("int") || !rhsType.equals("int")) {
+            // TODO not sure on type; not explicit in slides
+            // Might show up in tests
+            node.setExprType("int");
+        }
+        node.setExprType("int");
+        return node.getExprType();
     }
 
     /**
@@ -630,9 +702,15 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryArithModulusExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        String lhsType = (String) node.getLeftExpr().accept(this);
+        String rhsType = (String) node.getRightExpr().accept(this);
+        if (!lhsType.equals("int") || !rhsType.equals("int")) {
+            // TODO not sure on type; not explicit in slides
+            // Might show up in tests
+            node.setExprType("int");
+        }
+        node.setExprType("int");
+        return node.getExprType();
     }
 
     /**
@@ -692,8 +770,11 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(UnaryNegExpr node) {
-        node.getExpr().accept(this);
-        return null;
+        String type = (String)node.getExpr().accept(this);
+        if(!type.equals("int")){
+            // TODO unary neg only works on int
+        }
+        return type;
     }
 
     /**
@@ -736,9 +817,14 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(VarExpr node) {
-        if (node.getRef() != null)
-            node.getRef().accept(this);
-        return null;
+        if (node.getRef() != null) {
+            node.setExprType(
+                    (String) node.getRef().accept(this)
+            );
+        } else {
+            node.setExprType("null");
+        }
+        return node.getExprType();
     }
 
     /**
@@ -748,10 +834,31 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(ArrayExpr node) {
-        if (node.getRef() != null)
-            node.getRef().accept(this);
-        node.getIndex().accept(this);
-        return null;
+        if (node.getRef() != null) {
+            node.setExprType(
+                    (String) node.getRef().accept(this)
+            );
+        } else {
+            ASTNode var = (ASTNode) classTreeNode
+                    .getVarSymbolTable()
+                    .lookup(node.getName());
+            if (!(var instanceof DeclStmt expr)) {
+                // TODO syntax error?
+                node.setExprType("Object");
+            } else {
+                String type = expr.getType();
+                if (!type.endsWith("[]")) {
+                    // TODO not a ArrayExpr
+                }
+                node.setExprType(type.substring(0, type.length() - 2));
+            }
+        }
+
+        String indexType = (String) node.getIndex().accept(this);
+        if (!indexType.equals("int")) {
+            // TODO index is not an int
+        }
+        return node.getExprType();
     }
 
     /**
@@ -774,7 +881,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(ConstIntExpr node) {
-        return null;
+        node.setExprType("int");
+        return node.getExprType();
     }
 
     /**

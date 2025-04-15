@@ -423,7 +423,12 @@ public class SemanticAnalyzer {
         Object mainSymbol =
                 mainNode.getMethodSymbolTable().lookup("main");
         if (mainSymbol == null) {
-            // TODO main method not found
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    mainNode.getASTNode().getFilename(),
+                    mainNode.getASTNode().getLineNum(),
+                    "no 'main' method defined in the 'Main' class."
+            );
             return;
         }
         if (!(mainSymbol instanceof Method mainMethod)) {
@@ -436,11 +441,22 @@ public class SemanticAnalyzer {
         }
         if (mainMethod.getFormalList().getSize() != 0) {
             // TODO main method had parameters
-            return;
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    mainNode.getASTNode().getFilename(),
+                    mainNode.getASTNode().getMemberList().getLineNum() +
+                            mainNode.getASTNode().getMemberList().getSize(),
+                    "'main' method in class 'Main' cannot take arguments"
+            );
         }
         if (!mainMethod.getReturnType().equals("void")) {
-            // TODO main had the wrong return type
-            return;
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    mainNode.getASTNode().getFilename(),
+                    mainNode.getASTNode().getMemberList().getLineNum() +
+                            mainNode.getASTNode().getMemberList().getSize(),
+                    "'main' method in class 'Main' must be void"
+            );
         }
     }
 
@@ -450,7 +466,7 @@ public class SemanticAnalyzer {
     private void typeCheck() {
         // TODO complete this method
         TypeCheckVisitor typeCheckVisitor =
-                new TypeCheckVisitor(classMap);
+                new TypeCheckVisitor(classMap, errorHandler);
         typeCheckVisitor.visit(program);
     }
 

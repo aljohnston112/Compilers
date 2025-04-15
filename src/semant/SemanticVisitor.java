@@ -47,6 +47,10 @@ public class SemanticVisitor extends Visitor {
             return true;
         }
 
+        if(sub.equals("null") && isReferenceType(sup)){
+            return true;
+        }
+
         ClassTreeNode subNode = classMap.get(sub);
         ClassTreeNode superNode = classMap.get(sup);
         if (subNode == null || superNode == null) {
@@ -65,6 +69,14 @@ public class SemanticVisitor extends Visitor {
             type_ = type.substring(0, type.length() - 2);
         }
         return isPrimitive(type_) || classMap.containsKey(type_);
+    }
+
+    protected boolean isReferenceType(String type){
+        String type_ = type;
+        if (type.endsWith("[]")) {
+            type_ = type.substring(0, type.length() - 2);
+        }
+        return classMap.containsKey(type_);
     }
 
     static boolean isPrimitive(String type) {
