@@ -460,9 +460,11 @@ public class TypeCheckVisitor extends SemanticVisitor {
             // TODO not a reference type
             node.setExprType("Object[]");
         } else {
-            // TODO currently this type is not ended with []
-            // may bee a bug in the parser
+            if(!type.endsWith("[]")){
+                type = type + "[]";
+            }
             node.setExprType(type);
+
         }
         String sizeType = (String) node.getSize().accept(this);
         if(!sizeType.equals("int")){
@@ -500,8 +502,12 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(AssignExpr node) {
-        node.getExpr().accept(this);
-        return null;
+        Expr expr = node.getExpr();
+        node.setExprType(
+                (String)expr.accept(this)
+        );
+
+        return node.getExprType();
     }
 
     /**
@@ -771,6 +777,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      */
     public Object visit(UnaryNegExpr node) {
         String type = (String)node.getExpr().accept(this);
+        node.setExprType(type);
         if(!type.equals("int")){
             // TODO unary neg only works on int
         }
