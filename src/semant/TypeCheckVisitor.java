@@ -555,17 +555,26 @@ public class TypeCheckVisitor extends SemanticVisitor {
     }
 
     /**
-     * Visit a binary comparison expression node
-     * (should never be called)
+     * Visit a binary comparison expression equals or not equals node
      *
      * @param node the binary comparison expression node
      * @return result of the visit
      */
-    public Object visit(BinaryCompExpr node) {
-        throw new RuntimeException(
-                "This visitor method should not be called " +
-                        "(node is abstract)"
-        );
+    private Object visitBinaryEqOrNeExpr(BinaryCompExpr node) {
+        String lhsType = (String) node.getLeftExpr().accept(this);
+        String rhsType = (String) node.getRightExpr().accept(this);
+        if (isPrimitive(lhsType) && isPrimitive(rhsType) &&
+                !lhsType.equals(rhsType)
+        ) {
+            // TODO primitive type do not match
+        }
+        if(!typeConforms(lhsType, rhsType) &&
+                !typeConforms(rhsType, lhsType)
+        ){
+            // TODO types do not conform
+        }
+        node.setExprType("boolean");
+        return node.getExprType();
     }
 
     /**
@@ -575,9 +584,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompEqExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        return visitBinaryEqOrNeExpr(node);
     }
 
     /**
@@ -587,9 +594,25 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompNeExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        return visitBinaryEqOrNeExpr(node);
+    }
+
+    /**
+     * Visit a binary comparison expression node
+     *
+     * @param node the binary comparison expression node
+     * @return result of the visit
+     */
+    private Object visitBinaryCompExpr(BinaryCompExpr node) {
+        String lhsType = (String) node.getLeftExpr().accept(this);
+        String rhsType = (String) node.getRightExpr().accept(this);
+        if (!lhsType.equals("int") || !rhsType.equals("int")) {
+            // TODO not sure on type; not explicit in slides
+            // Might show up in tests
+            node.setExprType("boolean");
+        }
+        node.setExprType("boolean");
+        return node.getExprType();
     }
 
     /**
@@ -599,23 +622,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompLtExpr node) {
-        Expr lhs = node.getLeftExpr();
-        lhs.setExprType(
-                (String) lhs.accept(this)
-        );
-        if (!lhs.getExprType().equals("int")) {
-            // TODO
-        }
-
-        Expr rhs = node.getRightExpr();
-        rhs.setExprType(
-                (String) rhs.accept(this)
-        );
-        if (!rhs.getExprType().equals("int")) {
-            // TODO
-        }
-        node.setExprType("boolean");
-        return node.getExprType();
+        return visitBinaryCompExpr(node);
     }
 
     /**
@@ -626,9 +633,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompLeqExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        return visitBinaryCompExpr(node);
     }
 
     /**
@@ -638,9 +643,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompGtExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        return visitBinaryCompExpr(node);
     }
 
     /**
@@ -652,9 +655,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompGeqExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        return visitBinaryCompExpr(node);
     }
 
     /**
@@ -716,16 +717,21 @@ public class TypeCheckVisitor extends SemanticVisitor {
     }
 
     /**
-     * Visit a binary logical expression node (should never be called)
+     * Visit a binary logical expression node
      *
      * @param node the binary logical expression node
      * @return result of the visit
      */
-    public Object visit(BinaryLogicExpr node) {
-        throw new RuntimeException(
-                "This visitor method should not be called " +
-                        "(node is abstract)"
-        );
+    private Object visitBinaryLogicExpr(BinaryLogicExpr node) {
+        String lhsType = (String) node.getLeftExpr().accept(this);
+        String rhsType = (String) node.getRightExpr().accept(this);
+        if (!lhsType.equals("boolean") || !rhsType.equals("boolean")) {
+            // TODO not sure on type; not explicit in slides
+            // Might show up in tests
+            node.setExprType("boolean");
+        }
+        node.setExprType("boolean");
+        return node.getExprType();
     }
 
     /**
@@ -735,9 +741,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryLogicAndExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        return visitBinaryLogicExpr(node);
     }
 
     /**
@@ -747,9 +751,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryLogicOrExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        return visitBinaryLogicExpr(node);
     }
 
     /**
