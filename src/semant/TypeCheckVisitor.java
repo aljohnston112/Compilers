@@ -258,8 +258,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(ExprStmt node) {
-        node.getExpr().setExprType(
-                (String) node.getExpr().accept(this)
+        Expr expr = node.getExpr();
+        expr.setExprType(
+                (String) expr.accept(this)
         );
         return null;
     }
@@ -284,7 +285,10 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(WhileStmt node) {
-        node.getPredExpr().accept(this);
+        Expr predExpr = node.getPredExpr();
+        predExpr.setExprType(
+                (String) predExpr.accept(this)
+        );
         node.getBodyStmt().accept(this);
         return null;
     }
@@ -655,88 +659,60 @@ public class TypeCheckVisitor extends SemanticVisitor {
 
     /**
      * Visit a binary arithmetic expression node
-     * (should never be called)
      *
      * @param node the binary arithmetic expression node
      * @return result of the visit
      */
-    public Object visit(BinaryArithExpr node) {
-        throw new RuntimeException(
-                "This visitor method should not be called " +
-                        "(node is abstract)"
-        );
+    private Object visitBinaryArithExpr(BinaryArithExpr node) {
+        String lhsType = (String) node.getLeftExpr().accept(this);
+        String rhsType = (String) node.getRightExpr().accept(this);
+        if (!lhsType.equals("int") || !rhsType.equals("int")) {
+            // TODO not sure on type; not explicit in slides
+            // Might show up in tests
+            node.setExprType("int");
+        }
+        node.setExprType("int");
+        return node.getExprType();
     }
 
-    /**
-     * Visit a binary arithmetic plus expression node
-     *
+    /** Visit a binary arithmetic plus expression node
      * @param node the binary arithmetic plus expression node
      * @return result of the visit
-     */
+     * */
     public Object visit(BinaryArithPlusExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        return visitBinaryArithExpr(node);
     }
 
-    /**
-     * Visit a binary arithmetic minus expression node
-     *
+    /** Visit a binary arithmetic minus expression node
      * @param node the binary arithmetic minus expression node
      * @return result of the visit
-     */
+     * */
     public Object visit(BinaryArithMinusExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        return visitBinaryArithExpr(node);
     }
 
-    /**
-     * Visit a binary arithmetic times expression node
-     *
+    /** Visit a binary arithmetic times expression node
      * @param node the binary arithmetic times expression node
      * @return result of the visit
-     */
+     * */
     public Object visit(BinaryArithTimesExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        return visitBinaryArithExpr(node);
     }
 
-    /**
-     * Visit a binary arithmetic divide expression node
-     *
+    /** Visit a binary arithmetic divide expression node
      * @param node the binary arithmetic divide expression node
      * @return result of the visit
-     */
+     * */
     public Object visit(BinaryArithDivideExpr node) {
-        String lhsType = (String) node.getLeftExpr().accept(this);
-        String rhsType = (String) node.getRightExpr().accept(this);
-        if (!lhsType.equals("int") || !rhsType.equals("int")) {
-            // TODO not sure on type; not explicit in slides
-            // Might show up in tests
-            node.setExprType("int");
-        }
-        node.setExprType("int");
-        return node.getExprType();
+        return visitBinaryArithExpr(node);
     }
 
-    /**
-     * Visit a binary arithmetic modulus expression node
-     *
+    /** Visit a binary arithmetic modulus expression node
      * @param node the binary arithmetic modulus expression node
      * @return result of the visit
-     */
+     * */
     public Object visit(BinaryArithModulusExpr node) {
-        String lhsType = (String) node.getLeftExpr().accept(this);
-        String rhsType = (String) node.getRightExpr().accept(this);
-        if (!lhsType.equals("int") || !rhsType.equals("int")) {
-            // TODO not sure on type; not explicit in slides
-            // Might show up in tests
-            node.setExprType("int");
-        }
-        node.setExprType("int");
-        return node.getExprType();
+        return visitBinaryArithExpr(node);
     }
 
     /**
@@ -824,12 +800,12 @@ public class TypeCheckVisitor extends SemanticVisitor {
     public Object visit(UnaryIncrExpr node) {
         Expr expr = node.getExpr();
         expr.setExprType(
-                (String)expr.accept(this)
+                (String) expr.accept(this)
         );
-        if(!(expr instanceof VarExpr) || !(expr instanceof ArrayExpr)){
+        if (!(expr instanceof VarExpr) || !(expr instanceof ArrayExpr)) {
             // TODO the expr type is not valid
         }
-        if(!expr.getExprType().equals("int")){
+        if (!expr.getExprType().equals("int")) {
             // TODO invalid type
         }
         return expr.getExprType();
