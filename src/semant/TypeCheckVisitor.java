@@ -297,11 +297,17 @@ public class TypeCheckVisitor extends SemanticVisitor {
      */
     public Object visit(ForStmt node) {
         if (node.getInitExpr() != null)
-            node.getInitExpr().accept(this);
+            node.getInitExpr().setExprType(
+                    (String) node.getInitExpr().accept(this)
+            );
         if (node.getPredExpr() != null)
-            node.getPredExpr().accept(this);
+            node.getPredExpr().setExprType(
+                    (String) node.getPredExpr().accept(this)
+            );
         if (node.getUpdateExpr() != null)
-            node.getUpdateExpr().accept(this);
+            node.getUpdateExpr().setExprType(
+                    (String) node.getUpdateExpr().accept(this)
+            );
         node.getBodyStmt().accept(this);
         return null;
     }
@@ -456,18 +462,18 @@ public class TypeCheckVisitor extends SemanticVisitor {
      */
     public Object visit(NewArrayExpr node) {
         String type = node.getType();
-        if (!isReferenceType(type)) {
+        if (!typeExists(type)) {
             // TODO not a reference type
             node.setExprType("Object[]");
         } else {
-            if(!type.endsWith("[]")){
+            if (!type.endsWith("[]")) {
                 type = type + "[]";
             }
             node.setExprType(type);
 
         }
         String sizeType = (String) node.getSize().accept(this);
-        if(!sizeType.equals("int")){
+        if (!sizeType.equals("int")) {
             // TODO array index was not an int
         }
         return type;
@@ -504,7 +510,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
     public Object visit(AssignExpr node) {
         Expr expr = node.getExpr();
         node.setExprType(
-                (String)expr.accept(this)
+                (String) expr.accept(this)
         );
 
         return node.getExprType();
@@ -589,9 +595,23 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompLtExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        return null;
+        Expr lhs = node.getLeftExpr();
+        lhs.setExprType(
+                (String) lhs.accept(this)
+        );
+        if (!lhs.getExprType().equals("int")) {
+            // TODO
+        }
+
+        Expr rhs = node.getRightExpr();
+        rhs.setExprType(
+                (String) rhs.accept(this)
+        );
+        if (!rhs.getExprType().equals("int")) {
+            // TODO
+        }
+        node.setExprType("boolean");
+        return node.getExprType();
     }
 
     /**
@@ -776,9 +796,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(UnaryNegExpr node) {
-        String type = (String)node.getExpr().accept(this);
+        String type = (String) node.getExpr().accept(this);
         node.setExprType(type);
-        if(!type.equals("int")){
+        if (!type.equals("int")) {
             // TODO unary neg only works on int
         }
         return type;
@@ -802,8 +822,17 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(UnaryIncrExpr node) {
-        node.getExpr().accept(this);
-        return null;
+        Expr expr = node.getExpr();
+        expr.setExprType(
+                (String)expr.accept(this)
+        );
+        if(!(expr instanceof VarExpr) || !(expr instanceof ArrayExpr)){
+            // TODO the expr type is not valid
+        }
+        if(!expr.getExprType().equals("int")){
+            // TODO invalid type
+        }
+        return expr.getExprType();
     }
 
     /**
@@ -824,13 +853,24 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(VarExpr node) {
-        if (node.getRef() != null) {
-            node.setExprType(
-                    (String) node.getRef().accept(this)
-            );
-        } else {
-            node.setExprType("null");
+        if (node.getRef() == null) {
+            if (node.getName().equals("null")) {
+                node.setExprType("null");
+            } else {
+                String varName = node.getName();
+                ASTNode var = (ASTNode) classTreeNode
+                        .getVarSymbolTable()
+                        .lookup(varName);
+                if (!(var instanceof DeclStmt expr)) {
+                    // TODO syntax error?
+                    node.setExprType("Object");
+                } else {
+                    String type = expr.getType();
+                    node.setExprType(type);
+                }
+            }
         }
+
         return node.getExprType();
     }
 
