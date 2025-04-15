@@ -568,9 +568,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
         ) {
             // TODO primitive type do not match
         }
-        if(!typeConforms(lhsType, rhsType) &&
+        if (!typeConforms(lhsType, rhsType) &&
                 !typeConforms(rhsType, lhsType)
-        ){
+        ) {
             // TODO types do not conform
         }
         node.setExprType("boolean");
@@ -676,42 +676,52 @@ public class TypeCheckVisitor extends SemanticVisitor {
         return node.getExprType();
     }
 
-    /** Visit a binary arithmetic plus expression node
+    /**
+     * Visit a binary arithmetic plus expression node
+     *
      * @param node the binary arithmetic plus expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithPlusExpr node) {
         return visitBinaryArithExpr(node);
     }
 
-    /** Visit a binary arithmetic minus expression node
+    /**
+     * Visit a binary arithmetic minus expression node
+     *
      * @param node the binary arithmetic minus expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithMinusExpr node) {
         return visitBinaryArithExpr(node);
     }
 
-    /** Visit a binary arithmetic times expression node
+    /**
+     * Visit a binary arithmetic times expression node
+     *
      * @param node the binary arithmetic times expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithTimesExpr node) {
         return visitBinaryArithExpr(node);
     }
 
-    /** Visit a binary arithmetic divide expression node
+    /**
+     * Visit a binary arithmetic divide expression node
+     *
      * @param node the binary arithmetic divide expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithDivideExpr node) {
         return visitBinaryArithExpr(node);
     }
 
-    /** Visit a binary arithmetic modulus expression node
+    /**
+     * Visit a binary arithmetic modulus expression node
+     *
      * @param node the binary arithmetic modulus expression node
      * @return result of the visit
-     * */
+     */
     public Object visit(BinaryArithModulusExpr node) {
         return visitBinaryArithExpr(node);
     }
@@ -789,17 +799,21 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(UnaryNotExpr node) {
-        node.getExpr().accept(this);
-        return null;
+        String type = (String) node.getExpr().accept(this);
+        node.setExprType(type);
+        if (!type.equals("boolean")) {
+            // TODO unary not only works on boolean
+        }
+        return type;
     }
 
     /**
-     * Visit a unary increment expression node
+     * Visit a unary increment or decrement expression node
      *
      * @param node the unary increment expression node
      * @return result of the visit
      */
-    public Object visit(UnaryIncrExpr node) {
+    public Object visitUnaryIncrOrDecrExpr(UnaryExpr node) {
         Expr expr = node.getExpr();
         expr.setExprType(
                 (String) expr.accept(this)
@@ -814,14 +828,23 @@ public class TypeCheckVisitor extends SemanticVisitor {
     }
 
     /**
+     * Visit a unary increment expression node
+     *
+     * @param node the unary increment expression node
+     * @return result of the visit
+     */
+    public Object visit(UnaryIncrExpr node) {
+        return visitUnaryIncrOrDecrExpr(node);
+    }
+
+    /**
      * Visit a unary decrement expression node
      *
      * @param node the unary decrement expression node
      * @return result of the visit
      */
     public Object visit(UnaryDecrExpr node) {
-        node.getExpr().accept(this);
-        return null;
+        return visitUnaryIncrOrDecrExpr(node);
     }
 
     /**
@@ -917,7 +940,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(ConstBooleanExpr node) {
-        return null;
+        node.setExprType("boolean");
+        return node.getExprType();
     }
 
     /**
