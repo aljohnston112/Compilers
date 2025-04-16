@@ -873,7 +873,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
                         .getVarSymbolTable()
                         .lookup(varName);
                 if (!(var instanceof DeclStmt) &&
-                        !(var instanceof Formal)
+                        !(var instanceof Formal) &&
+                        !(var instanceof Field)
                 ) {
                     // TODO syntax error?
                     node.setExprType("Object");
@@ -881,8 +882,10 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     String type;
                     if(var instanceof DeclStmt) {
                         type = ((DeclStmt)var).getType();
-                    } else {
+                    } else if(var instanceof Formal) {
                         type = ((Formal)var).getType();
+                    } else {
+                        type = ((Field)var).getType();
                     }
                     node.setExprType(type);
                 }
