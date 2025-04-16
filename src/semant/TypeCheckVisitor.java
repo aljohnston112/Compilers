@@ -511,7 +511,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
         Expr expr = node.getExpr();
         expr.setExprType((String) expr.accept(this));
         String castType = node.getType();
-        if(isPrimitive(castType) || !typeExists(castType)){
+        if (isPrimitive(castType) || !typeExists(castType)) {
             // TODO can't cast to primitive
             //      or class does not exist
             node.setExprType("Object");
@@ -543,7 +543,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(ArrayAssignExpr node) {
-        String indexType = (String) node.getIndex().accept(this);
+        Expr indexExpr = node.getIndex();
+        String indexType = (String) indexExpr.accept(this);
         if (!indexType.equals("int")) {
             // TODO index is not an int
         }
@@ -551,7 +552,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
                 (String) node.getExpr().accept(this)
         );
         classTreeNode.getVarSymbolTable().add(
-                node.getName(),
+                node.getName() + "[" + indexExpr + "]",
                 node
         );
         return node.getExprType();
@@ -890,7 +891,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
                         .lookup(varName);
                 if (!(var instanceof DeclStmt) &&
                         !(var instanceof Formal) &&
-                        !(var instanceof Field)
+                        !(var instanceof Field) &&
+                        !(var instanceof ArrayAssignExpr)
                 ) {
                     // TODO syntax error?
                     node.setExprType("Object");
@@ -900,8 +902,10 @@ public class TypeCheckVisitor extends SemanticVisitor {
                         type = ((DeclStmt) var).getType();
                     } else if (var instanceof Formal) {
                         type = ((Formal) var).getType();
-                    } else {
+                    } else if (var instanceof Field) {
                         type = ((Field) var).getType();
+                    } else {
+                        type = ((ArrayAssignExpr) var).getExprType();
                     }
                     node.setExprType(type);
                 }
