@@ -400,8 +400,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
         }
 
         // Check that the method is defined
-        String methodName = node.getMethodName();
         ClassTreeNode refClassNode = classMap.get(refType);
+        String methodName = node.getMethodName();
         ASTNode methodNode = (ASTNode) refClassNode
                 .getMethodSymbolTable()
                 .lookup(methodName);
@@ -868,7 +868,14 @@ public class TypeCheckVisitor extends SemanticVisitor {
                 node.setExprType("null");
             } else if (varName.equals("this")) {
                 node.setExprType(classTreeNode.getName());
-            } else {
+            } else if(varName.equals("super")){
+                ClassTreeNode parent = classTreeNode.getParent();
+                if(parent == null){
+                    // TODO there is no super class
+                } else {
+                    node.setExprType(parent.getName());
+                }
+            }else {
                 ASTNode var = (ASTNode) classTreeNode
                         .getVarSymbolTable()
                         .lookup(varName);
