@@ -508,8 +508,17 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(CastExpr node) {
-        node.getExpr().accept(this);
-        return null;
+        Expr expr = node.getExpr();
+        expr.setExprType((String) expr.accept(this));
+        String castType = node.getType();
+        if(isPrimitive(castType) || !typeExists(castType)){
+            // TODO can't cast to primitive
+            //      or class does not exist
+            node.setExprType("Object");
+        } else {
+            node.setExprType(castType);
+        }
+        return expr.getExprType();
     }
 
     /**
@@ -868,14 +877,14 @@ public class TypeCheckVisitor extends SemanticVisitor {
                 node.setExprType("null");
             } else if (varName.equals("this")) {
                 node.setExprType(classTreeNode.getName());
-            } else if(varName.equals("super")){
+            } else if (varName.equals("super")) {
                 ClassTreeNode parent = classTreeNode.getParent();
-                if(parent == null){
+                if (parent == null) {
                     // TODO there is no super class
                 } else {
                     node.setExprType(parent.getName());
                 }
-            }else {
+            } else {
                 ASTNode var = (ASTNode) classTreeNode
                         .getVarSymbolTable()
                         .lookup(varName);
@@ -887,12 +896,12 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     node.setExprType("Object");
                 } else {
                     String type;
-                    if(var instanceof DeclStmt) {
-                        type = ((DeclStmt)var).getType();
-                    } else if(var instanceof Formal) {
-                        type = ((Formal)var).getType();
+                    if (var instanceof DeclStmt) {
+                        type = ((DeclStmt) var).getType();
+                    } else if (var instanceof Formal) {
+                        type = ((Formal) var).getType();
                     } else {
-                        type = ((Field)var).getType();
+                        type = ((Field) var).getType();
                     }
                     node.setExprType(type);
                 }
