@@ -358,8 +358,14 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(ExprList node) {
-        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext(); )
-            it.next().accept(this);
+        for (Iterator<ASTNode> it = node.getIterator(); it.hasNext(); ) {
+            ASTNode exprNode = it.next();
+            if (!(exprNode instanceof Expr expr)) {
+                // TODO should not happen
+                throw new RuntimeException("ExprList had a non-expr");
+            }
+            expr.setExprType((String) expr.accept(this));
+        }
         return null;
     }
 
@@ -386,6 +392,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
         // Check the ref
         Expr refNode = node.getRefExpr();
         String refType = (String) refNode.accept(this);
+        refNode.setExprType(refType);
         if (refType.equals("void") || isPrimitive(refType)) {
             // TODO ref is not a reference
             node.setExprType("Object");
@@ -854,19 +861,29 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(VarExpr node) {
+        // TODO this and super live in the node.name, and the ref is null
+        String varName = node.getName();
         if (node.getRef() == null) {
-            if (node.getName().equals("null")) {
+            if (varName.equals("null")) {
                 node.setExprType("null");
+            } else if (varName.equals("this")) {
+                node.setExprType(classTreeNode.getName());
             } else {
-                String varName = node.getName();
                 ASTNode var = (ASTNode) classTreeNode
                         .getVarSymbolTable()
                         .lookup(varName);
-                if (!(var instanceof DeclStmt expr)) {
+                if (!(var instanceof DeclStmt) &&
+                        !(var instanceof Formal)
+                ) {
                     // TODO syntax error?
                     node.setExprType("Object");
                 } else {
-                    String type = expr.getType();
+                    String type;
+                    if(var instanceof DeclStmt) {
+                        type = ((DeclStmt)var).getType();
+                    } else {
+                        type = ((Formal)var).getType();
+                    }
                     node.setExprType(type);
                 }
             }
