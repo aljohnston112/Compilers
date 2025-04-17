@@ -497,8 +497,18 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(InstanceofExpr node) {
-        node.getExpr().accept(this);
-        return null;
+        Expr expr = node.getExpr();
+        expr.setExprType((String) expr.accept(this));
+        String exprType = expr.getExprType();
+        if (isPrimitive(exprType) ||
+                !typeExists(exprType) ||
+                !isReferenceType(exprType)
+        ) {
+            // TODO can't cast to primitive
+            //      or class does not exist
+        }
+        node.setExprType("boolean");
+        return node.getExprType();
     }
 
     /**
