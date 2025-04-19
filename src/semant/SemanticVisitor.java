@@ -51,6 +51,21 @@ public class SemanticVisitor extends Visitor {
             return true;
         }
 
+        boolean subIsArray = sub.endsWith("[]");
+        boolean supIsArray = sup.endsWith("[]");
+        if(supIsArray == !subIsArray &&
+                !sub.equals("Object") &&
+                !sup.equals("Object")
+        ){
+            return false;
+        }
+        if(subIsArray){
+            sub = sub.substring(0, sub.length() - 2);
+        }
+        if(supIsArray){
+            sup = sup.substring(0, sup.length() - 2);
+        }
+
         ClassTreeNode subNode = classMap.get(sub);
         ClassTreeNode superNode = classMap.get(sup);
         if (subNode == null || superNode == null) {
@@ -75,6 +90,7 @@ public class SemanticVisitor extends Visitor {
         String type_ = type;
         if (type.endsWith("[]")) {
             type_ = type.substring(0, type.length() - 2);
+            return classMap.containsKey(type_) || isPrimitive(type_);
         }
         return classMap.containsKey(type_);
     }
