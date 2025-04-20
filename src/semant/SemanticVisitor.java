@@ -1,10 +1,8 @@
 package semant;
 
-import ast.ASTNode;
-import ast.Formal;
-import ast.FormalList;
-import ast.Method;
+import ast.*;
 import util.ClassTreeNode;
+import util.ErrorHandler;
 import visitor.Visitor;
 
 import java.util.Arrays;
@@ -14,10 +12,26 @@ import java.util.List;
 
 public class SemanticVisitor extends Visitor {
 
+    private final ErrorHandler errorHandler;
     final Hashtable<String, ClassTreeNode> classMap;
 
-    public SemanticVisitor(Hashtable<String, ClassTreeNode> classMap) {
+    public SemanticVisitor(
+            Hashtable<String, ClassTreeNode> classMap,
+            ErrorHandler errorHandler
+    ) {
         this.classMap = classMap;
+        this.errorHandler = errorHandler;
+    }
+
+    public String getConstType(Expr node) {
+        if (node instanceof ConstBooleanExpr) {
+            return "boolean";
+        } else if (node instanceof ConstStringExpr) {
+            return "String";
+        } else if (node instanceof ConstIntExpr) {
+            return "int";
+        }
+        return null;
     }
 
     protected static boolean hasValidName(String name) {

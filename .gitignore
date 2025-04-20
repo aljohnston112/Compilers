@@ -1,9 +1,9 @@
 *.class
 bantamc.bat
-src/parse/JavaCharStream.java
-src/parse/ParseException.java
-src/parse/Parser.java
-src/parse/ParserConstants.java
-src/parse/ParserTokenManager.java
-src/parse/Token.java
-src/parse/TokenMgrError.java
+src/parser/JavaCharStream.java
+src/parser/ParseException.java
+src/parser/Parser.java
+src/parser/ParserConstants.java
+src/parser/ParserTokenManager.java
+src/parser/Token.java
+src/parser/TokenMgrError.java
