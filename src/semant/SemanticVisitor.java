@@ -42,57 +42,72 @@ public class SemanticVisitor extends Visitor {
         return !keywords.contains(name);
     }
 
-    protected boolean typeConforms(String sub, String sup) {
-        if (sub.equals(sup)) {
+    protected boolean isArray(String type) {
+        return type.endsWith("[]");
+    }
+
+    protected String getElementType(String arrayType) {
+        return arrayType.substring(0, arrayType.length() - 2);
+    }
+
+    protected boolean typeConforms(
+            String subClass,
+            String superClass
+    ) {
+        if (subClass.equals(superClass)) {
             return true;
         }
 
-        if(sub.equals("null") && isReferenceType(sup)){
+        if (subClass.equals("null") && isReferenceType(superClass)) {
             return true;
         }
 
-        boolean subIsArray = sub.endsWith("[]");
-        boolean supIsArray = sup.endsWith("[]");
-        if(supIsArray == !subIsArray &&
-                !sub.equals("Object") &&
-                !sup.equals("Object")
-        ){
+        boolean subIsArray = isArray(subClass);
+        boolean superIsArray = isArray(superClass);
+        if (subIsArray) {
+            subClass = getElementType(subClass);
+        }
+        if (superIsArray) {
+            superClass = getElementType(superClass);
+        }
+
+        // TODO this seems wrong
+        if (superIsArray == !subIsArray &&
+                !subClass.equals("Object") &&
+                !superClass.equals("Object")
+        ) {
             return false;
         }
-        if(subIsArray){
-            sub = sub.substring(0, sub.length() - 2);
-        }
-        if(supIsArray){
-            sup = sup.substring(0, sup.length() - 2);
-        }
 
-        ClassTreeNode subNode = classMap.get(sub);
-        ClassTreeNode superNode = classMap.get(sup);
+        ClassTreeNode subNode = classMap.get(subClass);
+        ClassTreeNode superNode = classMap.get(superClass);
         if (subNode == null || superNode == null) {
+            // Unknown type
             return false;
         }
+
+        // Check if the subclass has a parent with the given super class
+        boolean isSubclass = false;
         ClassTreeNode parent = subNode.getParent();
-        while (parent != null && !parent.getName().equals(sup)) {
+        while (parent != null && !isSubclass) {
+            isSubclass = parent.getName().equals(superClass);
             parent = parent.getParent();
         }
-        return parent != null && parent.getName().equals(sup);
+        return isSubclass;
     }
 
     protected boolean typeExists(String type) {
-        String type_ = type;
-        if (type.endsWith("[]")) {
-            type_ = type.substring(0, type.length() - 2);
+        if (isArray(type)) {
+            type = getElementType(type);
         }
-        return isPrimitive(type_) || classMap.containsKey(type_);
+        return isPrimitive(type) || classMap.containsKey(type);
     }
 
-    protected boolean isReferenceType(String type){
-        String type_ = type;
-        if (type.endsWith("[]")) {
-            type_ = type.substring(0, type.length() - 2);
-            return classMap.containsKey(type_) || isPrimitive(type_);
+    protected boolean isReferenceType(String type) {
+        if (isArray(type)) {
+            return typeExists(getElementType(type));
         }
-        return classMap.containsKey(type_);
+        return classMap.containsKey(type);
     }
 
     static boolean isPrimitive(String type) {
@@ -100,11 +115,11 @@ public class SemanticVisitor extends Visitor {
     }
 
     private static boolean formalsMatch(
-            Method methodNode,
+            Method method,
             Method superMethod
     ) {
         FormalList superFormalList = superMethod.getFormalList();
-        FormalList methodFormalList = methodNode.getFormalList();
+        FormalList methodFormalList = method.getFormalList();
         int superFormalListSize = superFormalList.getSize();
         int methodFormalListSize = methodFormalList.getSize();
         boolean formalsMatch =
@@ -132,33 +147,35 @@ public class SemanticVisitor extends Visitor {
         String methodReturnType = methodNode.getReturnType();
         ClassTreeNode thisClass = classMap.get(className);
         ClassTreeNode parentClass = thisClass.getParent();
-        Object lookedUpNode = null;
-        while (lookedUpNode == null && parentClass != null) {
-            lookedUpNode = parentClass
+        Object lookedUpMethod = null;
+        while (lookedUpMethod == null && parentClass != null) {
+            lookedUpMethod = parentClass
                     .getMethodSymbolTable()
                     .lookup(methodNode.getName());
             parentClass = parentClass.getParent();
         }
-        if (lookedUpNode != null) {
-            if (!(lookedUpNode instanceof Method superMethod)) {
-                // TODO Method name matches another declaration in super
-                return false;
-            }
+        if (lookedUpMethod == null) {
+            // TODO Method not found in super
+            return false;
+        }
+        if (!(lookedUpMethod instanceof Method superMethod)) {
+            // TODO Method name matches a var declaration in super
+            return false;
+        }
 
-            String superMethodReturnType = superMethod.getReturnType();
-            if (!superMethodReturnType.equals(methodReturnType)) {
-                // TODO Return type does not match super declaration
-                return false;
-            }
+        String superMethodReturnType = superMethod.getReturnType();
+        if (!superMethodReturnType.equals(methodReturnType)) {
+            // TODO Return type does not match super declaration
+            return false;
+        }
 
-            boolean formalsMatch = formalsMatch(
-                    methodNode,
-                    superMethod
-            );
-            if (!formalsMatch) {
-                // TODO The formals do not match
-                return false;
-            }
+        boolean formalsMatch = formalsMatch(
+                methodNode,
+                superMethod
+        );
+        if (!formalsMatch) {
+            // TODO The formals do not match
+            return false;
         }
         return true;
     }
