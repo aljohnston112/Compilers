@@ -574,6 +574,14 @@ public class PrintVisitor extends Visitor {
       * @return null (returns value to satisfy compiler)
       * */
     public Object visit(VarExpr node) {
+	/*
+	System.out.print("(");
+	printExprMeta(node);
+	if (node.getRef() != null)
+	    node.getRef().accept(this);
+	System.out.print("." + node.getName() + ")");
+	return null;
+	*/
 	System.out.print("(");
 	printExprMeta(node);
 	if (node.getRef() != null) {

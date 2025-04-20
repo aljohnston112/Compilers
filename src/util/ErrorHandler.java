@@ -48,8 +48,8 @@ public class ErrorHandler {
     private void register(Error error) {
 	// insert a new error into the error list
 	insert(error);
-	// update numErrors, if 100 then call checkErrors (which will halt)
-	if (++numErrors > 99)
+	// update numErrors, if 200 then call checkErrors (which will halt)
+	if (++numErrors > 199)
 	    checkErrors();
     }
 

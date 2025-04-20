@@ -33,22 +33,21 @@
     <isset property="this.is.windows"/>
   </condition>
 
-  <!-- compile any Bantam Java program (just scanning for now) -->
+  <!-- compile any Bantam Java program up to semantic analysis -->
 
   <target name="compile">   
 
-    <echo message="Parsing ${M}" />
+    <echo message="Parsing and semantic analysis of ${M}" />
 
-    <exec executable="${BTMC}" output="${M}.ast">
+    <exec executable="${BTMC}" output="${M}.aast">
       <arg value="${M}"/>
       <arg line ="${A}"/>
     </exec>      
 
     <exec executable="diff" output="${M}.diff">
-      <arg value="${M}.ast.ref"/>
-      <arg value="${M}.ast"/>
+      <arg value="${M}.aast.ref"/>
+      <arg value="${M}.aast"/>
     </exec>
-
 
   </target>
 
@@ -100,6 +99,10 @@
     <antcall target="array-test2"/>
     <antcall target="array-test3"/>
     <antcall target="tic-tac-toe"/>
+    <antcall target="semantic-errors1"/>
+    <antcall target="semantic-errors2"/>
+    <antcall target="semantic-errors3"/>
+    <antcall target="semantic-errors4"/>
   </target>
 
   <!-- compile each Bantam Java program to the current target -->
@@ -433,6 +436,39 @@
     </antcall>
   </target>
 
+  <target name="semantic-errors1">           <!-- COMPILE 'SemanticErrors1.btm' -->
+    <antcall target="compile">
+      <param name="M"     value="SemanticErrors1.btm"/>
+      <param name="N"     value="semantic-errors1"/>
+    </antcall>
+  </target>
+
+
+  <target name="semantic-errors2">           <!-- COMPILE 'SemanticErrors2.btm' -->
+    <antcall target="compile">
+      <param name="M"     value="SemanticErrors2.btm"/>
+      <param name="N"     value="semantic-errors2"/>
+    </antcall>
+  </target>
+
+
+  <target name="semantic-errors3">           <!-- COMPILE 'SemanticErrors3.btm' -->
+    <antcall target="compile">
+      <param name="M"     value="SemanticErrors3.btm"/>
+      <param name="N"     value="semantic-errors3"/>
+    </antcall>
+  </target>
+
+
+  <target name="semantic-errors4">           <!-- COMPILE 'SemanticErrors4.btm' -->
+    <antcall target="compile">
+      <param name="M"     value="SemanticErrors4.btm"/>
+      <param name="N"     value="semantic-errors4"/>
+    </antcall>
+  </target>
+
+
+
   <!-- clean up the 'tests' directory -->
 
   <target name="clean">
@@ -440,8 +476,8 @@
       <fileset dir ="." defaultexcludes="no">
 	<include name="*~"/>
 	<include name="*#*"/>
-	<include name="**.ast"/>
-	<include name="**.diff"/>	
+	<include name="**.aast"/>
+	<include name="**.diff"/>
       </fileset>
     </delete>
   </target>
