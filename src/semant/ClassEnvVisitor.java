@@ -128,7 +128,9 @@ public class ClassEnvVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     methodNode.getLineNum(),
-                    "method '" + methodNode.getName() + "' is already defined in class '" + classTreeNode.getName() + "'"
+                    "method '" + methodNode.getName() +
+                            "' is already defined in class '"
+                            + classTreeNode.getName() + "'"
             );
             addToSymbolTable = false;
         }
@@ -138,7 +140,8 @@ public class ClassEnvVisitor extends SemanticVisitor {
                 classTreeNode.getName(),
                 methodNode
         )) {
-            //errors taken care of in semantic visitor, but do not add to table
+            // errors taken care of in semantic visitor,
+            // but do not add to table
             addToSymbolTable = false;
         }
         if (addToSymbolTable) {

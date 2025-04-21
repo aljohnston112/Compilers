@@ -298,9 +298,16 @@ public class SemanticAnalyzer {
                 } else {
 
                     if (classMap.get(classNode.getName()).isBuiltIn()) {
-                        errorString = "built-in class '" + classNode.getName() + "' cannot be redefined";
+                        errorString = "built-in class '" +
+                                classNode.getName() +
+                                "' cannot be redefined";
                     } else {
-                        errorString = "duplicate class '" + classNode.getName() + "' (originally defined at line " + classMap.get(classNode.getName()).getASTNode().getLineNum() + ")";
+                        errorString = "duplicate class '" +
+                                classNode.getName() +
+                                "' (originally defined at line " +
+                                classMap.get(
+                                        classNode.getName()
+                                ).getASTNode().getLineNum() + ")";
                     }
 
                     errorHandler.register(errorHandler.SEMANT_ERROR, classNode.getFilename(), node.getLineNum(), errorString);
@@ -317,22 +324,28 @@ public class SemanticAnalyzer {
                 ClassTreeNode parentClass =
                         classMap.get(parentClassName);
                 if (parentClass != null) {
-                    if (!classMap.get(parentClassName).isExtendable()) { // non extendable class, I.E class 'C4' extends non-extendable class 'String'
-                        errorString = "class '" + classTreeNode.getName() + "' extends non-extendable class '" + parentClassName + "'";
+                    if (!classMap.get(parentClassName).isExtendable()) {
                         errorHandler.register(
                                 errorHandler.SEMANT_ERROR,
                                 classTreeNode.getASTNode().getFilename(),
                                 classTreeNode.getASTNode().getLineNum(),
-                                errorString);
+                                "class '" +
+                                        classTreeNode.getName() +
+                                        "' extends non-extendable class '" +
+                                        parentClassName + "'"
+                        );
                     }
                     classTreeNode.setParent(parentClass);
                 } else {
-                    errorString = "class '" + classTreeNode.getName() + "' extends non-existent class '" + parentClassName + "'";
                     errorHandler.register(
                             errorHandler.SEMANT_ERROR,
                             classTreeNode.getASTNode().getFilename(),
                             classTreeNode.getASTNode().getLineNum(),
-                            errorString);
+                            "class '" +
+                                    classTreeNode.getName() +
+                                    "' extends non-existent class '" +
+                                    parentClassName + "'"
+                    );
                 }
             } else {
                 // TODO do not think this should happen
@@ -350,33 +363,46 @@ public class SemanticAnalyzer {
                 String className = node.getName();
                 ClassTreeNode parentNode = node.getParent();
                 boolean hasCycles = false;
+                List<ClassTreeNode> cycle = new ArrayList<>();
+                cycle.add(node);
                 while (!hasCycles &&
                         parentNode != null &&
                         !parentNode.isBuiltIn()
                 ) {
                     if (className.equals(parentNode.getName())) {
                         hasCycles = true;
+                    } else {
+                        cycle.add(parentNode);
                     }
                     parentNode = parentNode.getParent();
                 }
                 if (hasCycles) {
-                    errorHandler.register(
-                            errorHandler.SEMANT_ERROR,
-                            node.getASTNode().getFilename(),
-                            node.getASTNode().getLineNum(),
-                            "inheritance cycle found involving class '" +
-                                    node.getName() + "'"
-                    );
+                    for(ClassTreeNode n: cycle) {
+                        errorHandler.register(
+                                errorHandler.SEMANT_ERROR,
+                                n.getASTNode().getFilename(),
+                                n.getASTNode().getLineNum(),
+                                "inheritance cycle found involving class '" +
+                                        n.getName() + "'"
+                        );
+                    }
+                    Iterator<ClassTreeNode> childIt =
+                            node.getParent().getChildrenList();
                     node.setParent(classMap.get("Object"));
+                    while (childIt.hasNext()) {
+                        ClassTreeNode n = childIt.next();
+                        if (n.getName().equals(node.getName())) {
+                            childIt.remove();
+                        }
+                    }
+
                 }
-                if (parentNode == null) { // I think maybe do nothing here
-                    // TODO ???? Parent was not found; see above
-                    System.out.println("Parent was not found again");
+                if (parentNode == null) {
+                    // Any output fails tests
                 } else if (!parentNode.getName().equals("Object") &&
                         parentNode.isBuiltIn()
                 ) {
-                    // TODO ???? Invalid root parent  //again I think do nothing here
-                    System.out.println("Invalid root");
+                    // Any output fails tests
                 }
             }
         }
