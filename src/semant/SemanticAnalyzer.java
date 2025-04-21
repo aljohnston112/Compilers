@@ -280,7 +280,7 @@ public class SemanticAnalyzer {
      */
     private void buildClassTree(ClassList classList) {
         updateBuiltins();
-        String errorString ="";
+        String errorString = "";
         // (1) build class tree nodes, add nodes to
         //     the mapping, and check for duplicate class names
         Iterator<ASTNode> it = classList.getIterator();
@@ -296,11 +296,11 @@ public class SemanticAnalyzer {
                     );
                     classMap.put(classNode.getName(), classTreeNode);
                 } else {
-                   
+
                     if (classMap.get(classNode.getName()).isBuiltIn()) {
                         errorString = "built-in class '" + classNode.getName() + "' cannot be redefined";
                     } else {
-                        errorString = "duplicate class '"+ classNode.getName() + "' (originally defined at line " + classMap.get(classNode.getName()).getASTNode().getLineNum() + ")";
+                        errorString = "duplicate class '" + classNode.getName() + "' (originally defined at line " + classMap.get(classNode.getName()).getASTNode().getLineNum() + ")";
                     }
 
                     errorHandler.register(errorHandler.SEMANT_ERROR, classNode.getFilename(), node.getLineNum(), errorString);
@@ -317,22 +317,22 @@ public class SemanticAnalyzer {
                 ClassTreeNode parentClass =
                         classMap.get(parentClassName);
                 if (parentClass != null) {
-                         if (!classMap.get(parentClassName).isExtendable()) { // non extendable class, I.E class 'C4' extends non-extendable class 'String'
-                    errorString = "class '" + classTreeNode.getName() + "' extends non-extendable class '" + parentClassName + "'";
-                    errorHandler.register(
-                        errorHandler.SEMANT_ERROR, 
-                        classTreeNode.getASTNode().getFilename(), 
-                        classTreeNode.getASTNode().getLineNum(), 
-                        errorString);
-                }
+                    if (!classMap.get(parentClassName).isExtendable()) { // non extendable class, I.E class 'C4' extends non-extendable class 'String'
+                        errorString = "class '" + classTreeNode.getName() + "' extends non-extendable class '" + parentClassName + "'";
+                        errorHandler.register(
+                                errorHandler.SEMANT_ERROR,
+                                classTreeNode.getASTNode().getFilename(),
+                                classTreeNode.getASTNode().getLineNum(),
+                                errorString);
+                    }
                     classTreeNode.setParent(parentClass);
                 } else {
-                   errorString = "class '" + classTreeNode.getName() + "' extends non-existent class '" + parentClassName + "'";
+                    errorString = "class '" + classTreeNode.getName() + "' extends non-existent class '" + parentClassName + "'";
                     errorHandler.register(
-                        errorHandler.SEMANT_ERROR, 
-                        classTreeNode.getASTNode().getFilename(), 
-                        classTreeNode.getASTNode().getLineNum(), 
-                        errorString);
+                            errorHandler.SEMANT_ERROR,
+                            classTreeNode.getASTNode().getFilename(),
+                            classTreeNode.getASTNode().getLineNum(),
+                            errorString);
                 }
             } else {
                 // TODO do not think this should happen
@@ -360,14 +360,14 @@ public class SemanticAnalyzer {
                     parentNode = parentNode.getParent();
                 }
                 if (hasCycles) {
-                
-                    errorString = "inheritance cycle found involving class '" + node.getName() + "'";
                     errorHandler.register(
-                        errorHandler.SEMANT_ERROR, 
-                        node.getASTNode().getFilename(), 
-                        node.getASTNode().getLineNum(), 
-                        errorString);
-                        cyclicMap.put(node.getName(),node);
+                            errorHandler.SEMANT_ERROR,
+                            node.getASTNode().getFilename(),
+                            node.getASTNode().getLineNum(),
+                            "inheritance cycle found involving class '" +
+                                    node.getName() + "'"
+                    );
+                    node.setParent(classMap.get("Object"));
                 }
                 if (parentNode == null) { // I think maybe do nothing here
                     // TODO ???? Parent was not found; see above
@@ -381,8 +381,6 @@ public class SemanticAnalyzer {
             }
         }
     }
-     private Hashtable<String, ClassTreeNode>
-            cyclicMap = new Hashtable<String, ClassTreeNode>();
 
     /**
      * Build symbol table for each class
@@ -394,7 +392,7 @@ public class SemanticAnalyzer {
      */
     private void buildSymbolTable() {
         ClassEnvVisitor classEnvVisitor =
-                new ClassEnvVisitor(classMap,errorHandler);
+                new ClassEnvVisitor(classMap, errorHandler);
         buildSymbolTable(
                 classEnvVisitor,
                 root
@@ -402,13 +400,11 @@ public class SemanticAnalyzer {
 
         for (String key : classMap.keySet()) {
             ClassTreeNode currentNode = classMap.get(key);
-            
-            if(cyclicMap.get(currentNode.getName()) ==null){
+
             int number_of_fields = currentNode.getVarSymbolTable().getSize() / 2;
-            
+
             if (number_of_fields > MAX_NUM_FIELDS) {
                 // TODO Too many fields in class
-            }
             }
         }
     }
@@ -445,11 +441,10 @@ public class SemanticAnalyzer {
         // TODO complete this method
         ClassTreeNode mainNode = classMap.get("Main");
         if (mainNode == null) {
-            //Error: semantic error: no class 'Main' defined.
-             String errorString = "no class 'Main' defined.";
-                    errorHandler.register(
-                        errorHandler.SEMANT_ERROR,
-                        errorString);
+            String errorString = "no class 'Main' defined.";
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    errorString);
             return;
         }
         Object mainSymbol =

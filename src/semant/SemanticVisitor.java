@@ -64,6 +64,34 @@ public class SemanticVisitor extends Visitor {
         return arrayType.substring(0, arrayType.length() - 2);
     }
 
+    protected boolean isDownCast(String exprType, String castType) {
+        if(exprType.equals("Object") || castType.equals("Object")){
+            return true;
+        }
+
+        boolean subIsArray = isArray(exprType);
+        boolean superIsArray = isArray(castType);
+        if (subIsArray) {
+            exprType = getElementType(exprType);
+        }
+        if (superIsArray) {
+            castType = getElementType(castType);
+        }
+        if(superIsArray != subIsArray){
+            return false;
+        }
+        ClassTreeNode castTypeNode = classMap.get(castType);
+        if(castTypeNode == null){
+            return false;
+        }
+
+        ClassTreeNode parent = castTypeNode.getParent();
+        while(parent != null && !parent.getName().equals(exprType)){
+            parent = parent.getParent();
+        }
+        return parent != null && parent.getName().equals(exprType);
+    }
+
     protected boolean typeConforms(
             String subClass,
             String superClass
@@ -72,7 +100,8 @@ public class SemanticVisitor extends Visitor {
             return true;
         }
 
-        if (subClass.equals("null") && isReferenceType(superClass)) {
+        if (subClass.equals("null") &&
+                (isReferenceType(superClass) || isArray(subClass))) {
             return true;
         }
 
@@ -85,12 +114,19 @@ public class SemanticVisitor extends Visitor {
             superClass = getElementType(superClass);
         }
 
-        // TODO this seems wrong
-        if (superIsArray == !subIsArray &&
-                !subClass.equals("Object") &&
-                !superClass.equals("Object")
-        ) {
+        if (superIsArray && !subIsArray&& !subClass.equals("Object")){
             return false;
+        }
+
+        if(superClass.equals("Object") &&
+                subIsArray &&
+                !isPrimitive(subClass)
+        ){
+            return true;
+        }
+
+        if(subIsArray && superIsArray){
+            return typeConforms(subClass, superClass);
         }
 
         ClassTreeNode subNode = classMap.get(subClass);
@@ -114,7 +150,9 @@ public class SemanticVisitor extends Visitor {
         if (isArray(type)) {
             type = getElementType(type);
         }
-        return isPrimitive(type) || classMap.containsKey(type);
+        return isPrimitive(type) ||
+                classMap.containsKey(type) ||
+                type.equals("null");
     }
 
     protected boolean isReferenceType(String type) {
@@ -168,7 +206,11 @@ public class SemanticVisitor extends Visitor {
                     .lookup(methodNode.getName());
             parentClass = parentClass.getParent();
         }
-        if (lookedUpMethod == null) {
+        if(lookedUpMethod == null && parentClass == null){
+            return true;
+        }
+
+        if (lookedUpMethod == null && parentClass != null) {
             // TODO Method not found in super
             return false;
         }
