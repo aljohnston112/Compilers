@@ -290,8 +290,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    public void declStmtErrorCheck(DeclStmt node) {
-
+    private void declStmtErrorCheck(DeclStmt node) {
         SymbolTable varSymbolTable =
                 classTreeNode.getVarSymbolTable();
         String rhsType = (String) node.getInit().accept(this);
@@ -303,8 +302,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "variables cannot be named '" + node.getName() +
-                            "'"
+                    "variables cannot be named '" +
+                            node.getName() + "'"
             );
         }
         if (!typeExists(nodeType)) {
@@ -315,12 +314,6 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     "type '" + nodeType + "' of declaration '" +
                             node.getName() + "' is undefined"
             );
-            /*
-             *
-             * Didn't see a setter for nodetype, so I am doing this instead
-             * Shouldn't matter since we won't use the nodes in any meaningful manner since we will stop compilation after this
-             *
-             */
             nodeType = "Object";
         }
         if (varSymbolTable.peek(nodeName) != null) {
@@ -394,7 +387,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
             errorHandler.register(
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
-                    node.getLineNum(), "not a statement");
+                    node.getLineNum(),
+                    "not a statement"
+            );
         } else {
             expr.accept(this);
         }
@@ -1241,10 +1236,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
         String lhsType = (String) node.getLeftExpr().accept(this);
         String rhsType = (String) node.getRightExpr().accept(this);
         if (!lhsType.equals("boolean") || !rhsType.equals("boolean")) {
-            errorHandler.register(
-                    errorHandler.SEMANT_ERROR,
-                    classTreeNode.getASTNode().getFilename(),
-                    node.getLineNum(), "TODO not sure on type; not explicit in slides");
+             // "TODO not sure on type; not explicit in slides"
             // Might show up in tests
             node.setExprType("boolean");
         }
@@ -1380,7 +1372,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(VarExpr node) {
-        //"TODO Handle when ref is non-null");
+        // TODO Handle when ref is non-null
         String varName = node.getName();
         switch (varName) {
             case "null" -> node.setExprType("null");
@@ -1493,7 +1485,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
                         "TODO not a ArrayExpr"
                 );
             }
-            node.setExprType(type.substring(0, type.length() - 2));
+            node.setExprType(getElementType(type));
         }
 
         String indexType = (String) node.getIndex().accept(this);
