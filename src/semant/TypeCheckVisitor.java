@@ -579,6 +579,15 @@ public class TypeCheckVisitor extends SemanticVisitor {
         String nodeReturnType;
         if (expr != null) {
             nodeReturnType = (String) expr.accept(this);
+            if(nodeReturnType.equals("void")){
+                errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classTreeNode.getASTNode().getFilename(),
+                    node.getLineNum(),
+                    "cannot return an expression of type 'void' from a method"
+                );
+                nodeReturnType = "Object";
+            } 
 
         } else {
             nodeReturnType = "void";
@@ -753,18 +762,34 @@ public class TypeCheckVisitor extends SemanticVisitor {
             }
 
             if (!typeConforms(parameterType, formalType)) {
-                errorHandler.register(
-                        errorHandler.SEMANT_ERROR,
-                        classTreeNode.getASTNode().getFilename(),
-                        node.getLineNum(),
-                        "actual parameter " + i +
-                                " with type '" + parameterType +
-                                "' does not match formal parameter " +
-                                i + " with declared type '" +
-                                formalType +
-                                "' in dispatch to method '" +
-                                methodName + "'"
-                );
+                if(isPrimitive(formalType) || isPrimitive(parameterType)){
+                    errorHandler.register(
+                            errorHandler.SEMANT_ERROR,
+                            classTreeNode.getASTNode().getFilename(),
+                            node.getLineNum(),
+                            "actual parameter " + i +
+                                    " with type '" + parameterType +
+                                    "' does not match formal parameter " +
+                                    i + " with declared type '" +
+                                    formalType +
+                                    "' in dispatch to method '" +
+                                    methodName + "'"
+                    );
+                } else {
+                    errorHandler.register(
+                            errorHandler.SEMANT_ERROR,
+                            classTreeNode.getASTNode().getFilename(),
+                            node.getLineNum(),
+                            "actual parameter " + i +
+                                    " with type '" + parameterType +
+                                    "' does not conform to formal parameter " +
+                                    i + " with declared type '" +
+                                    formalType +
+                                    "' in dispatch to method '" +
+                                    methodName + "'"
+                    );
+                }
+                
                 node.setExprType("Object");
                 return node.getExprType();
             }
@@ -1189,19 +1214,24 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @param node the binary comparison expression node
      * @return result of the visit
      */
-    private Object visitBinaryEqOrNeExpr(BinaryCompExpr node) {
+    private Object visitBinaryEqOrNeExpr(BinaryCompExpr node, String operation) {
         String lhsType = (String) node.getLeftExpr().accept(this);
         String rhsType = (String) node.getRightExpr().accept(this);
-        if (isPrimitive(lhsType) && isPrimitive(rhsType) &&
-                !lhsType.equals(rhsType)
-        ) {
-            errorHandler.register(
-                    errorHandler.SEMANT_ERROR,
-                    classTreeNode.getASTNode().getFilename(),
-                    node.getLineNum(),
-                    "TODO primitive type do not match"
-            );
-        }
+        /*
+         * 
+         * I don't think we need this either
+         * 
+         */
+        // if (isPrimitive(lhsType) && isPrimitive(rhsType) &&
+        //         !lhsType.equals(rhsType)
+        // ) {
+        //     errorHandler.register(
+        //             errorHandler.SEMANT_ERROR,
+        //             classTreeNode.getASTNode().getFilename(),
+        //             node.getLineNum(),
+        //             "TODO primitive type do not match"
+        //     );
+        // }
         if (!typeConforms(lhsType, rhsType) &&
                 !typeConforms(rhsType, lhsType)
         ) {
@@ -1209,7 +1239,12 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "TODO types do not conform"
+                    "the lefthand type '" + 
+                    lhsType + 
+                    "' in the binary operation ('" +
+                    operation +
+                    "') does not match the righthand type '" + 
+                    rhsType + "'"
             );
         }
         node.setExprType("boolean");
@@ -1223,7 +1258,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompEqExpr node) {
-        return visitBinaryEqOrNeExpr(node);
+        return visitBinaryEqOrNeExpr(node, "==");
     }
 
     /**
@@ -1233,7 +1268,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompNeExpr node) {
-        return visitBinaryEqOrNeExpr(node);
+        return visitBinaryEqOrNeExpr(node, "!=");
     }
 
     /**
@@ -1242,14 +1277,34 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @param node the binary comparison expression node
      * @return result of the visit
      */
-    private Object visitBinaryCompExpr(BinaryCompExpr node) {
+    private Object visitBinaryCompExpr(BinaryCompExpr node, String operation) {
         String lhsType = (String) node.getLeftExpr().accept(this);
         String rhsType = (String) node.getRightExpr().accept(this);
-        if (!lhsType.equals("int") || !rhsType.equals("int")) {
-            // TODO not sure on type; not explicit in slides
-            // Might show up in tests
-            node.setExprType("boolean");
+        if (!lhsType.equals("int")) {
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classTreeNode.getASTNode().getFilename(),
+                    node.getLineNum(),
+                    "the lefthand type '" + 
+                    lhsType + 
+                    "' in the binary operation ('" +
+                    operation +
+                    "') is incorrect; should have been: int"
+            );
         }
+        if(!rhsType.equals("int")){
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classTreeNode.getASTNode().getFilename(),
+                    node.getLineNum(),
+                    "the righthand type '" + 
+                    rhsType + 
+                    "' in the binary operation ('" +
+                    operation +
+                    "') is incorrect; should have been: int"
+            );
+        }
+
         node.setExprType("boolean");
         return node.getExprType();
     }
@@ -1261,7 +1316,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompLtExpr node) {
-        return visitBinaryCompExpr(node);
+        return visitBinaryCompExpr(node, "<");
     }
 
     /**
@@ -1272,7 +1327,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompLeqExpr node) {
-        return visitBinaryCompExpr(node);
+        return visitBinaryCompExpr(node, "<=");
     }
 
     /**
@@ -1282,7 +1337,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompGtExpr node) {
-        return visitBinaryCompExpr(node);
+        return visitBinaryCompExpr(node, ">");
     }
 
     /**
@@ -1294,7 +1349,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryCompGeqExpr node) {
-        return visitBinaryCompExpr(node);
+        return visitBinaryCompExpr(node, ">=");
     }
 
     /**
@@ -1303,13 +1358,32 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @param node the binary arithmetic expression node
      * @return result of the visit
      */
-    private Object visitBinaryArithExpr(BinaryArithExpr node) {
+    private Object visitBinaryArithExpr(BinaryArithExpr node, String operation) {
         String lhsType = (String) node.getLeftExpr().accept(this);
         String rhsType = (String) node.getRightExpr().accept(this);
-        if (!lhsType.equals("int") || !rhsType.equals("int")) {
-            // TODO not sure on type; not explicit in slides
-            // Might show up in tests
-            node.setExprType("int");
+        if (!lhsType.equals("int")) {
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classTreeNode.getASTNode().getFilename(),
+                    node.getLineNum(),
+                    "the lefthand type '" + 
+                    lhsType + 
+                    "' in the binary operation ('" +
+                    operation +
+                    "') is incorrect; should have been: int"
+            );
+        }
+        if(!rhsType.equals("int")){
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classTreeNode.getASTNode().getFilename(),
+                    node.getLineNum(),
+                    "the righthand type '" + 
+                    rhsType + 
+                    "' in the binary operation ('" +
+                    operation +
+                    "') is incorrect; should have been: int"
+            );
         }
         node.setExprType("int");
         return node.getExprType();
@@ -1322,7 +1396,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryArithPlusExpr node) {
-        return visitBinaryArithExpr(node);
+        return visitBinaryArithExpr(node, "+");
     }
 
     /**
@@ -1332,7 +1406,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryArithMinusExpr node) {
-        return visitBinaryArithExpr(node);
+        return visitBinaryArithExpr(node, "-");
     }
 
     /**
@@ -1342,7 +1416,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryArithTimesExpr node) {
-        return visitBinaryArithExpr(node);
+        return visitBinaryArithExpr(node, "*");
     }
 
     /**
@@ -1352,7 +1426,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryArithDivideExpr node) {
-        return visitBinaryArithExpr(node);
+        return visitBinaryArithExpr(node, "/");
     }
 
     /**
@@ -1362,7 +1436,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(BinaryArithModulusExpr node) {
-        return visitBinaryArithExpr(node);
+        return visitBinaryArithExpr(node, "%");
     }
 
     /**
@@ -1432,8 +1506,13 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     node.getLineNum(),
                     "the expression type '" +
                             type  + "' in the unary operation ('-') " +
-                            "is incorrect; should have been: boolean"
+                            "is incorrect; should have been: int"
             );
+            /*
+             * This is to stop an extra declaration statment error from printing
+             * We could also just have this method always return "int"
+             */
+            return "int";
         }
         return type;
     }
@@ -1456,6 +1535,11 @@ public class TypeCheckVisitor extends SemanticVisitor {
                             type  + "' in the unary operation ('!') " +
                             "is incorrect; should have been: boolean"
             );
+            /*
+             * This is to stop an extra declaration statment error from printing
+             * We could also just have this method always return "boolean"
+             */
+            return "boolean";
         }
         return type;
     }
@@ -1483,6 +1567,11 @@ public class TypeCheckVisitor extends SemanticVisitor {
                             "' in the unary operation ('" + exprOp +
                             "') is incorrect; should have been: int"
             );
+            /*
+             * This is to stop an extra declaration statment error from printing
+             * We could also just have this method always return "int"
+             */
+            return "int";
         }
 
         return type;
