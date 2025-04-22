@@ -109,38 +109,61 @@ public class TypeCheckVisitor extends SemanticVisitor {
                         "(node is abstract)"
         );
     }
-// public void fieldErrorCheck(Field node){
 
-//         SymbolTable methodSymbolTable =
-//                 classTreeNode.getMethodSymbolTable();
-//         //String rhsType = (String) node.getInit().accept(this);
-//         String nodeName = node.getName();
-//         String nodeType = node.getType();
+    public void fieldErrorCheck(Field node) {
 
-//         if (!hasValidName(nodeName)) {
-//             errorHandler.register(
-//             errorHandler.SEMANT_ERROR, 
-//             classTreeNode.getASTNode().getFilename(),
-//             node.getLineNum(),
-//             "fields cannot be named '" + node.getName() +"'");
-//         }
-//          if (!typeExists(nodeType)) {
-//            errorHandler.register(
-//             errorHandler.SEMANT_ERROR, 
-//             classTreeNode.getASTNode().getFilename(),
-//             node.getLineNum(),
-//             "type '" +nodeType + "' of field '"  + node.getName() + "' is undefined");
-//         }
+        SymbolTable methodSymbolTable =
+                classTreeNode.getMethodSymbolTable();
+        String nodeName = node.getName();
+        String nodeType = node.getType();
 
+        if (node.getInit() != null) {
+            String rhsType = (String) node.getInit().accept(this);
+            if (!rhsType.equals(nodeType)) {
+                if (rhsType.equals("void")) {
+                    errorHandler.register(
+                            errorHandler.SEMANT_ERROR,
+                            classTreeNode.getASTNode().getFilename(),
+                            node.getLineNum(),
+                            "expression type '" + rhsType +
+                                    "' of field '" + nodeName +
+                                    "' cannot be void"
+                    );
+                } else if (isPrimitive(nodeType)) {
+                    errorHandler.register(
+                            errorHandler.SEMANT_ERROR,
+                            classTreeNode.getASTNode().getFilename(),
+                            node.getLineNum(),
+                            "expression type '" + rhsType +
+                                    "' of field '" + nodeName +
+                                    "' does not match declared type '" +
+                                    nodeType + "'"
+                    );
+                } else if (!typeConforms(rhsType, nodeType)) {
+                    errorHandler.register(
+                            errorHandler.SEMANT_ERROR,
+                            classTreeNode.getASTNode().getFilename(),
+                            node.getLineNum(),
+                            "expression type '" + rhsType +
+                                    "' of field '" + nodeName +
+                                    "' does not conform to declared type '" +
+                                    nodeType + "'"
+                    );
+                }
+            }
+        }
 
-//         if (methodSymbolTable.peek(nodeName) != null) { 
-//             errorHandler.register(
-//             errorHandler.SEMANT_ERROR, 
-//             classTreeNode.getASTNode().getFilename(),
-//             node.getLineNum(),
-//             "field '" +node.getName() +"' is already defined in class '"+ classTreeNode.getName()+"'");
-//         }
-//     }
+        if (methodSymbolTable.peek(nodeName) != null) {
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classTreeNode.getASTNode().getFilename(),
+                    node.getLineNum(),
+                    "field '" + node.getName() +
+                            "' is already defined in class '" +
+                            classTreeNode.getName() + "'"
+            );
+        }
+    }
 
     /**
      * Visit a field node
@@ -149,10 +172,10 @@ public class TypeCheckVisitor extends SemanticVisitor {
      * @return result of the visit
      */
     public Object visit(Field node) {
-        //fieldErrorCheck(node);
-        if (node.getInit() != null)
+        fieldErrorCheck(node);
+        if (node.getInit() != null) {
             node.getInit().accept(this);
-
+        }
         //classTreeNode.getMethodSymbolTable().add(node.getName(), node);
         return null;
     }
@@ -192,11 +215,11 @@ public class TypeCheckVisitor extends SemanticVisitor {
         for (Iterator<ASTNode> it = node.getIterator(); it.hasNext(); ) {
             Formal formalNode = (Formal) it.next();
             String formalName = formalNode.getName();
-
-            /*
-             * I don't think we need the following if statement, but I won't delete it incase
-             */
             formalNode.accept(this);
+            /*
+             * I don't think we need the following if statement,
+             * but I won't delete it incase
+             */
             // if (!((Boolean) formalNode.accept(this))) {
             //     errorHandler.register(
             //             errorHandler.SEMANT_ERROR,
@@ -246,7 +269,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "formals cannot be named '" + node.getName() + "'");
+                    "formals cannot be named '" +
+                            node.getName() + "'"
+            );
             return false;
         }
 
@@ -290,7 +315,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
         );
     }
 
-    private void declStmtErrorCheck(DeclStmt node) {
+    private boolean declStmtErrorCheck(DeclStmt node) {
+        boolean isValid = true;
         SymbolTable varSymbolTable =
                 classTreeNode.getVarSymbolTable();
         String rhsType = (String) node.getInit().accept(this);
@@ -305,18 +331,25 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     "variables cannot be named '" +
                             node.getName() + "'"
             );
+            isValid = false;
         }
         if (!typeExists(nodeType)) {
             errorHandler.register(
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "type '" + nodeType + "' of declaration '" +
+                    "type '" + nodeType +
+                            "' of declaration '" +
                             node.getName() + "' is undefined"
             );
             nodeType = "Object";
+            isValid = false;
         }
-        if (varSymbolTable.peek(nodeName) != null) {
+        ASTNode lookedUpNode =
+                (ASTNode) varSymbolTable.lookup(nodeName);
+        if (varSymbolTable.peek(nodeName) != null
+                || (lookedUpNode != null && !(lookedUpNode instanceof Field))
+        ) {
             errorHandler.register(
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
@@ -325,6 +358,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
                             "' is already defined in method " +
                             methodName
             );
+            isValid = false;
         }
         if (!typeConforms(rhsType, nodeType)) {
             if (isPrimitive(rhsType) || isPrimitive(nodeType)) {
@@ -349,6 +383,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
                 );
             }
         }
+        return isValid;
     }
 
     /**
@@ -359,8 +394,10 @@ public class TypeCheckVisitor extends SemanticVisitor {
      */
     public Object visit(DeclStmt node) {
 
-        declStmtErrorCheck(node);
-        classTreeNode.getVarSymbolTable().add(node.getName(), node);
+        boolean isValid = declStmtErrorCheck(node);
+        if (isValid) {
+            classTreeNode.getVarSymbolTable().add(node.getName(), node);
+        }
         return node.getType();
     }
 
@@ -437,7 +474,18 @@ public class TypeCheckVisitor extends SemanticVisitor {
         boolean wasInLoop = inLoop;
         inLoop = true;
         Expr predExpr = node.getPredExpr();
-        predExpr.accept(this);
+        if (predExpr != null) {
+            predExpr.accept(this);
+            if (!predExpr.getExprType().equals("boolean")) {
+                errorHandler.register(
+                        errorHandler.SEMANT_ERROR,
+                        classTreeNode.getASTNode().getFilename(),
+                        node.getLineNum(),
+                        "predicate in while-statement " +
+                                "does not have type boolean"
+                );
+            }
+        }
         node.getBodyStmt().accept(this);
         if (!wasInLoop) {
             inLoop = false;
@@ -624,7 +672,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "TODO ref is not a reference"
+                    "can't dispatch on a primitive or void type"
             );
             node.setExprType("Object");
             return node.getExprType();
@@ -655,7 +703,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "TODO method was not defined for the class"
+                    "dispatch to unknown method '" +
+                            methodName + "'"
             );
             node.setExprType("Object");
             return node.getExprType();
@@ -665,6 +714,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
         actualList.accept(this);
         FormalList formalList = method.getFormalList();
         Iterator<ASTNode> formalIt = formalList.getIterator();
+        int i = 1;
         for (Iterator<ASTNode> it = actualList.getIterator(); it.hasNext(); ) {
             Expr parameter = (Expr) it.next();
             String parameterType = parameter.getExprType();
@@ -673,7 +723,12 @@ public class TypeCheckVisitor extends SemanticVisitor {
                         errorHandler.SEMANT_ERROR,
                         classTreeNode.getASTNode().getFilename(),
                         node.getLineNum(),
-                        "TODO Wrong number of parameters"
+                        "number of actual parameters (" +
+                                actualList.getSize() +
+                                ") differs from number of formal parameters (" +
+                                formalList.getSize() +
+                                ") in dispatch to method '" +
+                                methodName + "'"
                 );
                 node.setExprType("Object");
                 return node.getExprType();
@@ -687,7 +742,11 @@ public class TypeCheckVisitor extends SemanticVisitor {
                         errorHandler.SEMANT_ERROR,
                         classTreeNode.getASTNode().getFilename(),
                         node.getLineNum(),
-                        "TODO Parameter cannot be void"
+                        "actual parameter " + i +
+                                " in the call to method " +
+                                methodName + " is " +
+                                parameterType +
+                                " and cannot be used within an expression"
                 );
                 node.setExprType("Object");
                 return node.getExprType();
@@ -698,11 +757,18 @@ public class TypeCheckVisitor extends SemanticVisitor {
                         errorHandler.SEMANT_ERROR,
                         classTreeNode.getASTNode().getFilename(),
                         node.getLineNum(),
-                        "TODO non-conforming parameter type"
+                        "actual parameter " + i +
+                                " with type '" + parameterType +
+                                "' does not match formal parameter " +
+                                i + " with declared type '" +
+                                formalType +
+                                "' in dispatch to method '" +
+                                methodName + "'"
                 );
                 node.setExprType("Object");
                 return node.getExprType();
             }
+            i++;
         }
         if (formalIt.hasNext()) {
             errorHandler.register(
@@ -782,7 +848,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "size in the array construction has type '" +
+                    "size in the " +
+                            "array construction has type '" +
                             sizeType + "' rather than int"
             );
         }
@@ -807,8 +874,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     expr.getLineNum(),
-                    "the instanceof lefthand expression has type '" +
-                            exprType +
+                    "the instanceof lefthand " +
+                            "expression has type '" + exprType +
                             "', which is primitive and not an object type"
             );
         }
@@ -822,6 +889,15 @@ public class TypeCheckVisitor extends SemanticVisitor {
                             "' is primitive and not an object type"
             );
         }
+        if(!isArray(rhsType) && !typeExists(rhsType)){
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classTreeNode.getASTNode().getFilename(),
+                    node.getLineNum(),
+                    "the instanceof righthand type '" +
+                            rhsType + "' is undefined"
+            );
+        }
         if (isArray(exprType) &&
                 !isReferenceType(exprBase) &&
                 !isPrimitive(exprBase)
@@ -830,7 +906,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "the base type in the instanceof righthand array type '" +
+                    "the base type in the " +
+                            "instanceof righthand array type '" +
                             exprBase + "' is undefined"
             );
         }
@@ -842,7 +919,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "the base type in the instanceof righthand array type '" +
+                    "the base type in the " +
+                            "instanceof righthand array type '" +
                             rhsBase + "' is undefined"
             );
         }
@@ -861,8 +939,32 @@ public class TypeCheckVisitor extends SemanticVisitor {
         String exprType = (String) node.getExpr().accept(this);
         String castType = node.getType();
         String base = getElementType(castType);
-        if (isPrimitive(castType) || !typeExists(castType)
-        ) {
+
+        if (!isArray(castType)) {
+            base = castType;
+        }
+        if (!typeExists(castType)) {
+            if (isArray(castType)) {
+                node.setExprType("Object[]");
+                errorHandler.register(
+                        errorHandler.SEMANT_ERROR,
+                        classTreeNode.getASTNode().getFilename(),
+                        node.getLineNum(),
+                        "the base type in the target array type '" +
+                                base + "' is undefined"
+                );
+            } else {
+                node.setExprType("Object");
+                errorHandler.register(
+                        errorHandler.SEMANT_ERROR,
+                        classTreeNode.getASTNode().getFilename(),
+                        node.getLineNum(),
+                        "the target type '" +
+                                base + "' is undefined"
+                );
+            }
+
+        } else if (isPrimitive(castType)) {
             if (isArray(castType)) {
                 node.setExprType("Object[]");
             } else {
@@ -872,8 +974,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "the base type in the target array type '" +
-                            base + "' is undefined"
+                    "the target type '" + base +
+                            "' is primitive and not an object type"
             );
         } else {
             node.setExprType(castType);
@@ -895,6 +997,25 @@ public class TypeCheckVisitor extends SemanticVisitor {
                 );
             }
         }
+        if (isPrimitive(exprType)) {
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classTreeNode.getASTNode().getFilename(),
+                    node.getLineNum(),
+                    "expression in cast has type '" +
+                            exprType +
+                            "', which is primitive and can't be casted"
+            );
+        } else if (!typeExists(exprType)) {
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classTreeNode.getASTNode().getFilename(),
+                    node.getLineNum(),
+                    "the instanceof righthand type '" +
+                            exprType + "' is undefined"
+            );
+        }
+
         node.setUpCast(!isDownCast(exprType, castType));
         return node.getExprType();
     }
@@ -924,6 +1045,17 @@ public class TypeCheckVisitor extends SemanticVisitor {
                             "length field in array '" +
                                     refName + "': cannot be modified"
                     );
+                } else {
+                    errorHandler.register(
+                            errorHandler.SEMANT_ERROR,
+                            classTreeNode.getASTNode().getFilename(),
+                            node.getLineNum(),
+                            "bad reference '" +
+                                    refName + "': fields are " +
+                                    "'protected' and can only be " +
+                                    "accessed within the class or " +
+                                    "subclass via 'this' or 'super'"
+                    );
                 }
                 return rhsType;
             }
@@ -943,7 +1075,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
         node.setExprType(declType);
 
         if (isPrimitive(declType) && isReferenceType(rhsType) ||
-                isPrimitive(rhsType) && isReferenceType(declType)
+                isPrimitive(rhsType) && isReferenceType(declType) ||
+                isPrimitive(rhsType) && isPrimitive(declType) && !rhsType.equals(declType)
         ) {
             errorHandler.register(
                     errorHandler.SEMANT_ERROR,
@@ -991,7 +1124,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
             errorHandler.register(
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
-                    node.getLineNum(), "TODO index is not an int");
+                    node.getLineNum(),
+                    "TODO index is not an int"
+            );
         }
         String type = (String) node.getExpr().accept(this);
 
@@ -1063,7 +1198,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
             errorHandler.register(
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
-                    node.getLineNum(), "TODO primitive type do not match");
+                    node.getLineNum(),
+                    "TODO primitive type do not match"
+            );
         }
         if (!typeConforms(lhsType, rhsType) &&
                 !typeConforms(rhsType, lhsType)
@@ -1071,7 +1208,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
             errorHandler.register(
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
-                    node.getLineNum(), "TODO types do not conform");
+                    node.getLineNum(),
+                    "TODO types do not conform"
+            );
         }
         node.setExprType("boolean");
         return node.getExprType();
@@ -1107,7 +1246,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
         String lhsType = (String) node.getLeftExpr().accept(this);
         String rhsType = (String) node.getRightExpr().accept(this);
         if (!lhsType.equals("int") || !rhsType.equals("int")) {
-             // TODO not sure on type; not explicit in slides
+            // TODO not sure on type; not explicit in slides
             // Might show up in tests
             node.setExprType("boolean");
         }
@@ -1236,7 +1375,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
         String lhsType = (String) node.getLeftExpr().accept(this);
         String rhsType = (String) node.getRightExpr().accept(this);
         if (!lhsType.equals("boolean") || !rhsType.equals("boolean")) {
-             // "TODO not sure on type; not explicit in slides"
+            // "TODO not sure on type; not explicit in slides"
             // Might show up in tests
             node.setExprType("boolean");
         }
@@ -1291,7 +1430,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "TODO unary neg only works on int"
+                    "the expression type '" +
+                            type  + "' in the unary operation ('-') " +
+                            "is incorrect; should have been: boolean"
             );
         }
         return type;
@@ -1311,7 +1452,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
                     errorHandler.SEMANT_ERROR,
                     classTreeNode.getASTNode().getFilename(),
                     node.getLineNum(),
-                    "TODO unary not only works on boolean"
+                    "the expression type '" +
+                            type  + "' in the unary operation ('!') " +
+                            "is incorrect; should have been: boolean"
             );
         }
         return type;
@@ -1458,7 +1601,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
      */
     public Object visit(ArrayExpr node) {
         if (node.getRef() != null) {
-             // TODO do not think this is right
+            // TODO do not think this is right
             node.setExprType(
                     (String) node.getRef().accept(this)
             );

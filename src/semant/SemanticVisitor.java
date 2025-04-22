@@ -166,28 +166,60 @@ public class SemanticVisitor extends Visitor {
         return type.equals("boolean") || type.equals("int");
     }
 
-    private static boolean formalsMatch(
-            Method method,
-            Method superMethod
+    private boolean formalsMatch(
+            Method methodNode,
+            Method superMethod,
+            String className
     ) {
         FormalList superFormalList = superMethod.getFormalList();
-        FormalList methodFormalList = method.getFormalList();
+        FormalList methodFormalList = methodNode.getFormalList();
         int superFormalListSize = superFormalList.getSize();
         int methodFormalListSize = methodFormalList.getSize();
-        boolean formalsMatch =
-                superFormalListSize == methodFormalListSize;
-
-        Iterator<ASTNode> superFormalsIterator =
-                superFormalList.getIterator();
-        Iterator<ASTNode> methodFormalsIterator =
-                methodFormalList.getIterator();
-        while (formalsMatch && superFormalsIterator.hasNext()) {
-            Formal superFormal =
-                    (Formal) superFormalsIterator.next();
-            Formal methodFormal =
-                    (Formal) methodFormalsIterator.next();
+        boolean formalsMatch
+                = superFormalListSize == methodFormalListSize;
+        if (!formalsMatch) {
+            errorHandler.register(
+                    errorHandler.SEMANT_ERROR,
+                    classMap.get(className).getASTNode().getFilename(),
+                    methodNode.getLineNum(),
+                    "overriding method '" +
+                            methodNode.getName() + "' has " +
+                            methodNode.getFormalList().getSize() +
+                            " formals, which differs from the " +
+                            "inherited method (" +
+                            superMethod.getFormalList().getSize() +
+                            ")"
+            );
+        }
+        Iterator<ASTNode> superFormalsIterator
+                = superFormalList.getIterator();
+        Iterator<ASTNode> methodFormalsIterator
+                = methodFormalList.getIterator();
+        int index=0;
+        while (superFormalsIterator.hasNext()) {
+            index++;
+            Formal superFormal
+                    = (Formal) superFormalsIterator.next();
+            Formal methodFormal
+                    = (Formal) methodFormalsIterator.next();
             formalsMatch = superFormal.getType()
-                    .equals(methodFormal.getType());
+                    .equals(methodFormal.getType()) && formalsMatch;
+            if(!superFormal.getType()
+                    .equals(methodFormal.getType())){
+                errorHandler.register(
+                        errorHandler.SEMANT_ERROR,
+                        classMap.get(className).getASTNode().getFilename(),
+                        methodNode.getLineNum(),
+                        "overriding method '" +
+                                methodNode.getName() +
+                                "' has formal type '" +
+                                methodFormal.getType() +
+                                "' for formal "+index +
+                                ", which differs from the " +
+                                "inherited method's formal type '" +
+                                superFormal.getType() + "'"
+                );
+            }
         }
         return formalsMatch;
     }
@@ -199,41 +231,75 @@ public class SemanticVisitor extends Visitor {
         String methodReturnType = methodNode.getReturnType();
         ClassTreeNode thisClass = classMap.get(className);
         ClassTreeNode parentClass = thisClass.getParent();
-        Object lookedUpMethod = null;
-        while (lookedUpMethod == null && parentClass != null) {
-            lookedUpMethod = parentClass
+        boolean methodPassesSuperCheck = true;
+        Object lookedUpNode = null;
+        while (lookedUpNode == null && parentClass != null) {
+            lookedUpNode = parentClass
                     .getMethodSymbolTable()
                     .lookup(methodNode.getName());
             parentClass = parentClass.getParent();
         }
-        if(lookedUpMethod == null && parentClass == null){
-            return true;
+        if (lookedUpNode != null) {
+            if (!(lookedUpNode instanceof Method superMethod)) {
+                return false;
+            }
+
+            String superMethodReturnType = superMethod.getReturnType();
+            if (!superMethodReturnType.equals(methodReturnType)) {
+                errorHandler.register(
+                        errorHandler.SEMANT_ERROR,
+                        thisClass.getASTNode().getFilename(),
+                        methodNode.getLineNum(),
+                        "overriding method '" +
+                                methodNode.getName() +
+                                "' has return type '" +
+                                methodReturnType +
+                                "', which differs from the " +
+                                "inherited method's return type '" +
+                                superMethodReturnType + "'"
+                );
+                methodPassesSuperCheck = false;
+            }
+
+            boolean formalsMatch = formalsMatch(
+                    methodNode,
+                    superMethod,
+                    className
+            );
+
+            if (!formalsMatch) {
+                methodPassesSuperCheck = false;
+            }
         }
 
-        if (lookedUpMethod == null && parentClass != null) {
-            // TODO Method not found in super
-            return false;
+        return methodPassesSuperCheck;
+    }
+
+    protected boolean varPassesSuperCheck(
+            DeclStmt varStmt,
+            String className
+    ) {
+        ClassTreeNode thisClass = classMap.get(className);
+        ClassTreeNode parentClass = thisClass.getParent();
+        boolean varPassesSuperCheck = true;
+        Object lookedUpNode = null;
+        while (lookedUpNode == null && parentClass != null) {
+            lookedUpNode = parentClass
+                    .getVarSymbolTable()
+                    .lookup(varStmt.getName());
+            parentClass = parentClass.getParent();
         }
-        if (!(lookedUpMethod instanceof Method superMethod)) {
-            // TODO Method name matches a var declaration in super
-            return false;
+        if (lookedUpNode != null) {
+            String superType;
+            if(lookedUpNode instanceof Field field){
+                superType = field.getType();
+            } else {
+                throw new RuntimeException("Unhandled type");
+            }
+            varPassesSuperCheck = superType.equals(varStmt.getType());
         }
 
-        String superMethodReturnType = superMethod.getReturnType();
-        if (!superMethodReturnType.equals(methodReturnType)) {
-            // TODO Return type does not match super declaration
-            return false;
-        }
-
-        boolean formalsMatch = formalsMatch(
-                methodNode,
-                superMethod
-        );
-        if (!formalsMatch) {
-            // TODO The formals do not match
-            return false;
-        }
-        return true;
+        return varPassesSuperCheck;
     }
 
 }
