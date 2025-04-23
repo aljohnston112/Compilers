@@ -699,8 +699,7 @@ public class TypeCheckVisitor extends SemanticVisitor {
         boolean expectedTypeExists =
                 typeExists(expectedReturnType);
 
-        if ((isPrimitive(expectedReturnType) ||
-                expectedTypeIsVoid || !expectedTypeExists) &&
+        if ((isPrimitive(expectedReturnType) || !expectedTypeExists) &&
                 !expectedReturnType.equals(actualReturnType)
         ) {
             // expected return type does not match actual return type
