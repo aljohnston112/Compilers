@@ -310,7 +310,10 @@ public class SemanticAnalyzer {
                                 ).getASTNode().getLineNum() + ")";
                     }
 
-                    errorHandler.register(errorHandler.SEMANT_ERROR, classNode.getFilename(), node.getLineNum(), errorString);
+                    errorHandler.register(errorHandler.SEMANT_ERROR, 
+                                          classNode.getFilename(), 
+                                          node.getLineNum(), 
+                                          errorString);
                 }
             }
         }
@@ -427,7 +430,7 @@ public class SemanticAnalyzer {
         for (String key : classMap.keySet()) {
             ClassTreeNode currentNode = classMap.get(key);
 
-            int number_of_fields = currentNode.getVarSymbolTable().getSize() / 2;
+            int number_of_fields = currentNode.getVarSymbolTable().getSize()/2;
 
             if (number_of_fields > MAX_NUM_FIELDS) {
                 // TODO Too many fields in class
