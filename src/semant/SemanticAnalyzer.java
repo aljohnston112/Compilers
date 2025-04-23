@@ -270,6 +270,26 @@ public class SemanticAnalyzer {
      *************************************************************************/
 
     /**
+     * Registers a semantic error with the error handler.
+     *
+     * @param classTreeNode The class node that has the error.
+     * @param node          The ast node that has the error.
+     * @param errorMessage  The error message.
+     */
+    void registerError(
+            ClassTreeNode classTreeNode,
+            ASTNode node,
+            String errorMessage
+    ) {
+        errorHandler.register(
+                errorHandler.SEMANT_ERROR,
+                classTreeNode.getASTNode().getFilename(),
+                node.getLineNum(),
+                errorMessage
+        );
+    }
+
+    /**
      * Build class hierarchy tree, checking to make sure it is well-formed
      * Broken up into three parts: (1) build class tree nodes, add nodes to
      * the mapping, and check for duplicate class names; (2) set parent links
@@ -286,34 +306,34 @@ public class SemanticAnalyzer {
         Iterator<ASTNode> it = classList.getIterator();
         while (it.hasNext()) {
             ASTNode node = it.next();
-            if (node instanceof Class_ classNode) {
-                if (classMap.get(classNode.getName()) == null) {
+            if (node instanceof Class_ class_) {
+                String className = class_.getName();
+                ClassTreeNode classNode = classMap.get(className);
+                if (classNode == null) {
                     ClassTreeNode classTreeNode = new ClassTreeNode(
-                            classNode,
+                            class_,
                             false,
                             true,
                             classMap
                     );
-                    classMap.put(classNode.getName(), classTreeNode);
+                    classMap.put(className, classTreeNode);
                 } else {
-
-                    if (classMap.get(classNode.getName()).isBuiltIn()) {
-                        errorString = "built-in class '" +
-                                classNode.getName() +
+                    if (classNode.isBuiltIn()) {
+                        errorString = "built-in class '" + className +
                                 "' cannot be redefined";
                     } else {
                         errorString = "duplicate class '" +
-                                classNode.getName() +
+                                className +
                                 "' (originally defined at line " +
-                                classMap.get(
-                                        classNode.getName()
-                                ).getASTNode().getLineNum() + ")";
+                                classNode.getASTNode().getLineNum() +
+                                ")";
                     }
-
-                    errorHandler.register(errorHandler.SEMANT_ERROR, 
-                                          classNode.getFilename(), 
-                                          node.getLineNum(), 
-                                          errorString);
+                    errorHandler.register(
+                            errorHandler.SEMANT_ERROR,
+                            class_.getFilename(),
+                            node.getLineNum(),
+                            errorString
+                    );
                 }
             }
         }
@@ -327,23 +347,22 @@ public class SemanticAnalyzer {
                 ClassTreeNode parentClass =
                         classMap.get(parentClassName);
                 if (parentClass != null) {
-                    if (!classMap.get(parentClassName).isExtendable()) {
-                        errorHandler.register(
-                                errorHandler.SEMANT_ERROR,
-                                classTreeNode.getASTNode().getFilename(),
-                                classTreeNode.getASTNode().getLineNum(),
+                    if (!parentClass.isExtendable()) {
+                        registerError(
+                                classTreeNode,
+                                classTreeNode.getASTNode(),
                                 "class '" +
                                         classTreeNode.getName() +
-                                        "' extends non-extendable class '" +
-                                        parentClassName + "'"
+                                        "' extends non-extendable " +
+                                        "class '" + parentClassName +
+                                        "'"
                         );
                     }
                     classTreeNode.setParent(parentClass);
                 } else {
-                    errorHandler.register(
-                            errorHandler.SEMANT_ERROR,
-                            classTreeNode.getASTNode().getFilename(),
-                            classTreeNode.getASTNode().getLineNum(),
+                    registerError(
+                            classTreeNode,
+                            classTreeNode.getASTNode(),
                             "class '" +
                                     classTreeNode.getName() +
                                     "' extends non-existent class '" +
@@ -351,10 +370,10 @@ public class SemanticAnalyzer {
                     );
                 }
             } else {
-                // TODO do not think this should happen
                 if (!classTreeNode.getName().equals("Object"))
                     throw new RuntimeException(
-                            "Parent was null"
+                            "Parent was null; " +
+                                    "was not triggered by any tests"
                     );
             }
         }
@@ -380,15 +399,16 @@ public class SemanticAnalyzer {
                     parentNode = parentNode.getParent();
                 }
                 if (hasCycles) {
-                    for(ClassTreeNode n: cycle) {
-                        errorHandler.register(
-                                errorHandler.SEMANT_ERROR,
-                                n.getASTNode().getFilename(),
-                                n.getASTNode().getLineNum(),
-                                "inheritance cycle found involving class '" +
+                    for (ClassTreeNode n : cycle) {
+                        registerError(
+                                n,
+                                n.getASTNode(),
+                                "inheritance cycle " +
+                                        "found involving class '" +
                                         n.getName() + "'"
                         );
                     }
+
                     Iterator<ClassTreeNode> childIt =
                             node.getParent().getChildrenList();
                     node.setParent(classMap.get("Object"));
@@ -422,18 +442,18 @@ public class SemanticAnalyzer {
     private void buildSymbolTable() {
         ClassEnvVisitor classEnvVisitor =
                 new ClassEnvVisitor(classMap, errorHandler);
-        buildSymbolTable(
-                classEnvVisitor,
-                root
-        );
+        buildSymbolTable(classEnvVisitor, root);
 
         for (String key : classMap.keySet()) {
             ClassTreeNode currentNode = classMap.get(key);
-
-            int number_of_fields = currentNode.getVarSymbolTable().getSize()/2;
-
+            int number_of_fields =
+                    currentNode.getVarSymbolTable().getSize() / 2;
             if (number_of_fields > MAX_NUM_FIELDS) {
-                // TODO Too many fields in class
+                registerError(
+                        currentNode,
+                        currentNode.getASTNode(),
+                        "Too many fields in class"
+                );
             }
         }
     }
@@ -456,10 +476,7 @@ public class SemanticAnalyzer {
         classEnvVisitor.visit(node.getASTNode());
         Iterator<ClassTreeNode> children = node.getChildrenList();
         while (children.hasNext()) {
-            buildSymbolTable(
-                    classEnvVisitor,
-                    children.next()
-            );
+            buildSymbolTable(classEnvVisitor, children.next());
         }
     }
 
@@ -467,51 +484,62 @@ public class SemanticAnalyzer {
      * Check that Main class and main() method are defined correctly
      */
     private void checkMain() {
-        // TODO complete this method
         ClassTreeNode mainNode = classMap.get("Main");
         if (mainNode == null) {
             String errorString = "no class 'Main' defined.";
             errorHandler.register(
                     errorHandler.SEMANT_ERROR,
-                    errorString);
+                    errorString
+            );
             return;
         }
         Object mainSymbol =
                 mainNode.getMethodSymbolTable().lookup("main");
+        Class_ mainClass = mainNode.getASTNode();
         if (mainSymbol == null) {
-            errorHandler.register(
-                    errorHandler.SEMANT_ERROR,
-                    mainNode.getASTNode().getFilename(),
-                    mainNode.getASTNode().getLineNum(),
-                    "no 'main' method defined in the 'Main' class."
+            registerError(
+                    mainNode,
+                    mainClass,
+                    "no 'main' method defined in the " +
+                            "'Main' class."
             );
             return;
         }
         if (!(mainSymbol instanceof Method mainMethod)) {
             // TODO main symbol was not a method
+            registerError(
+                    mainNode,
+                    mainClass,
+                    "main symbol was not a method"
+            );
             return;
         }
         if (!mainMethod.getName().equals("main")) {
-            // TODO this should never happen
-            throw new RuntimeException("main symbol misnamed");
+            throw new RuntimeException(
+                    "main symbol misnamed; " +
+                            "not triggered by any tests"
+            );
         }
+
+        MemberList memberList = mainClass.getMemberList();
+        String fileName = mainClass.getFilename();
+        int lineNum = memberList.getLineNum() + memberList.getSize();
         if (mainMethod.getFormalList().getSize() != 0) {
-            // TODO main method had parameters
             errorHandler.register(
                     errorHandler.SEMANT_ERROR,
-                    mainNode.getASTNode().getFilename(),
-                    mainNode.getASTNode().getMemberList().getLineNum() +
-                            mainNode.getASTNode().getMemberList().getSize(),
-                    "'main' method in class 'Main' cannot take arguments"
+                    fileName,
+                    lineNum,
+                    "'main' method in class " +
+                            "'Main' cannot take arguments"
             );
         }
         if (!mainMethod.getReturnType().equals("void")) {
             errorHandler.register(
                     errorHandler.SEMANT_ERROR,
-                    mainNode.getASTNode().getFilename(),
-                    mainNode.getASTNode().getMemberList().getLineNum() +
-                            mainNode.getASTNode().getMemberList().getSize(),
-                    "'main' method in class 'Main' must be void"
+                    fileName,
+                    lineNum,
+                    "'main' method in class 'Main' " +
+                            "must be void"
             );
         }
     }
@@ -520,7 +548,6 @@ public class SemanticAnalyzer {
      * Type check each class member
      */
     private void typeCheck() {
-        // TODO complete this method
         TypeCheckVisitor typeCheckVisitor =
                 new TypeCheckVisitor(classMap, errorHandler);
         typeCheckVisitor.visit(program);

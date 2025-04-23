@@ -16,7 +16,6 @@ import java.util.List;
  */
 public class SemanticVisitor extends Visitor {
 
-    private final int ERROR_TYPE;
     protected final ErrorHandler errorHandler;
 
     final Hashtable<String, ClassTreeNode> classMap;
@@ -34,7 +33,6 @@ public class SemanticVisitor extends Visitor {
             Hashtable<String, ClassTreeNode> classMap,
             ErrorHandler errorHandler
     ) {
-        ERROR_TYPE = errorHandler.SEMANT_ERROR;
         this.classMap = classMap;
         this.errorHandler = errorHandler;
     }
@@ -52,7 +50,7 @@ public class SemanticVisitor extends Visitor {
             String errorMessage
     ) {
         errorHandler.register(
-                ERROR_TYPE,
+                errorHandler.SEMANT_ERROR,
                 classTreeNode.getASTNode().getFilename(),
                 node.getLineNum(),
                 errorMessage
