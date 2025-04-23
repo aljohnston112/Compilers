@@ -3,6 +3,7 @@ package semant;
 import ast.*;
 import util.ClassTreeNode;
 import util.ErrorHandler;
+import util.SymbolTable;
 import visitor.Visitor;
 
 import java.util.Arrays;
@@ -12,7 +13,9 @@ import java.util.List;
 
 public class SemanticVisitor extends Visitor {
 
-    private final ErrorHandler errorHandler;
+    protected final ErrorHandler errorHandler;
+    protected final int ERROR_TYPE;
+
     final Hashtable<String, ClassTreeNode> classMap;
 
     public SemanticVisitor(
@@ -21,17 +24,30 @@ public class SemanticVisitor extends Visitor {
     ) {
         this.classMap = classMap;
         this.errorHandler = errorHandler;
+        ERROR_TYPE = errorHandler.SEMANT_ERROR;
     }
 
-    public String getConstType(Expr node) {
-        if (node instanceof ConstBooleanExpr) {
-            return "boolean";
-        } else if (node instanceof ConstStringExpr) {
-            return "String";
-        } else if (node instanceof ConstIntExpr) {
-            return "int";
-        }
-        return null;
+    void registerError(
+            ClassTreeNode classTreeNode,
+            ASTNode node,
+            String errorMessage
+    ) {
+        errorHandler.register(
+                ERROR_TYPE,
+                classTreeNode.getASTNode().getFilename(),
+                node.getLineNum(),
+                errorMessage
+        );
+    }
+
+    protected void enterScope(ClassTreeNode node) {
+        node.getVarSymbolTable().enterScope();
+        node.getMethodSymbolTable().enterScope();
+    }
+
+    protected void exitScope(ClassTreeNode node) {
+        node.getVarSymbolTable().exitScope();
+        node.getMethodSymbolTable().exitScope();
     }
 
     protected static boolean hasValidName(String name) {
@@ -147,12 +163,11 @@ public class SemanticVisitor extends Visitor {
     }
 
     protected boolean typeExists(String type) {
-        if (isArray(type)) {
-            type = getElementType(type);
-        }
-        return isPrimitive(type) ||
-                classMap.containsKey(type) ||
-                type.equals("null");
+        return isPrimitive(type) || isReferenceType(type);
+    }
+
+    protected boolean isNull(String type){
+        return type.equals("null");
     }
 
     protected boolean isReferenceType(String type) {
