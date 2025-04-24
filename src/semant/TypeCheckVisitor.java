@@ -699,12 +699,9 @@ public class TypeCheckVisitor extends SemanticVisitor {
         boolean expectedTypeExists =
                 typeExists(expectedReturnType);
 
-        if ((isPrimitive(expectedReturnType) || !expectedTypeExists) &&
-                !expectedReturnType.equals(actualReturnType)
-        ) {
+        if (!expectedReturnType.equals(actualReturnType)) {
             // expected return type does not match actual return type
-
-            if (expectedTypeExists || expectedTypeIsVoid) {
+            if(isPrimitive(expectedReturnType) || expectedTypeIsVoid){
                 registerError(
                         node,
                         "return type '" +
@@ -713,7 +710,8 @@ public class TypeCheckVisitor extends SemanticVisitor {
                                 "type '" + expectedReturnType +
                                 "' in method '" + methodName + "'"
                 );
-            } else {
+                return null;
+            } else if (!expectedTypeExists){
                 registerError(
                         node,
                         "declared return type of " +
@@ -722,11 +720,12 @@ public class TypeCheckVisitor extends SemanticVisitor {
                                 "' but method body is not " +
                                 "returning any expression"
                 );
-            }
+                return null;
+            } 
+        
+        } 
 
-        } else if (
-                !typeConforms(actualReturnType, expectedReturnType)
-        ) {
+        if (!typeConforms(actualReturnType, expectedReturnType)) {
             registerError(
                     node,
                     "return type '" + actualReturnType +
