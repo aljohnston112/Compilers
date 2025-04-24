@@ -1,3 +1,9 @@
+/**
+ * Carefully crafted by
+ * Rogitha Luecke
+ * Landen Hawley
+ * and the submitter
+ */
 package semant;
 
 import ast.*;

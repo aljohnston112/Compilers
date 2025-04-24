@@ -23,6 +23,12 @@
    PARTICULAR PURPOSE. 
 */
 
+/**
+ * Carefully sculpted (since we only added to it) by
+ * Rogitha Luecke
+ * Landen Hawley
+ * and the submitter
+ */
 package semant;
 
 import ast.*;
@@ -30,7 +36,6 @@ import util.*;
 import visitor.*;
 
 import java.util.*;
-
 /**
  * The <tt>SemanticAnalyzer</tt> class performs semantic analysis.
  * In particular this class is able to perform (via the <tt>analyze()</tt>
