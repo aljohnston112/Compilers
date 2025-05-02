@@ -29,16 +29,13 @@ import java.util.*;
 
 /** Class for representing a class symbol table */
 public class SymbolTable {
-    
     /** Hash table that maps strings to Objects.  The object value corresponds to
       * the type of the variable or method.  For variables it will be a String and
       * for methods it will be an AST node.
       * */
     private Hashtable<String,Object> hash;
-    
     /** List that holds each scope */
     private Vector<Hashtable<String,Object>> scopes;
-    
     /** Parent class symbol table (may be null) 
       * If lookup fails in this symbol table should lookup in parent
       * */

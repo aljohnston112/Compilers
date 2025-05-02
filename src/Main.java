@@ -25,10 +25,10 @@
 
 import parser.*;
 import semant.*;
+import codegenjvm.*;
 import util.*;
 import ast.*;
 import visitor.*;
-import java.io.*;
 
 /** Main class that runs the Bantam compiler
   * Constructs and runs each phase of the compiler
@@ -37,19 +37,44 @@ import java.io.*;
 public class Main {
     /** Array for holding each input file name */
     private static String[] inFiles;
+
     /** Boolean flags that indicate whether we should stop after 
       * a particular phase.  If turned on Main prints out an 
       * intermediate representation of the phase before exiting */
-    private static boolean stopAfterParsing, stopAfterSemant;
+    private static boolean stopAfterLexing, stopAfterParsing, stopAfterSemant;
+
     /** Debugging flags for each phase of the compiler */
-    private static boolean debugParser, debugSemant;
+    private static boolean debugLexer, debugParser, debugSemant, debugCodeGen;
+
+
+    /** Integer indicating target (2 = jvm by default) */
+    private static int targetType = 2;
+
+    /** Constant for MIPS target */
+    private static final int TARG_MIPS = 0;
+    /** Constant for x86 target */
+    private static final int TARG_X86 = 1;
+    /** Constant for JVM target */
+    private static final int TARG_JVM = 2;
 
     /** Prints out a usage message to the screen */
     private static void showHelp() {
-	System.err.println("Usage: bantamc [-h] ");
-	System.err.println("               [-dp] [-ds] [-sp] [-ss] <input_files>");
+	System.err.println("Usage: bantamc [-h]");
+	System.err.println("               [-dp] [-ds] [-dc] [-sp] [-ss] <input_files>");
 	System.err.println("man bantamc for more details");
 	System.exit(1);
+    }
+
+    /** Get target name 
+      * Converts targetType (global) into the target name
+      * @return name of target
+      * */
+    private static String getTargName() {
+	if (targetType == TARG_MIPS) return "mips";
+	else if (targetType == TARG_X86) return "x86";
+	else if (targetType == TARG_JVM) return "jvm";
+	else throw new RuntimeException("Internal error: bad target type (" + 
+					targetType + ") in Main.getTargName");
     }
 
     /** Processes the commandline flags, setting appropriate variables
@@ -71,15 +96,20 @@ public class Main {
 	    if (args[i].equals("-h"))
 		showHelp();
 
-	    // if -dp or -ds then set corresponding boolean to enable debugging for that phase
+	    // if -dp, -ds, -dc then set corresponding boolean to enable debugging for that phase
 	    else if (args[i].equals("-dp"))
 		debugParser = true;
 	    else if (args[i].equals("-ds"))
 		debugSemant = true;
+	    else if (args[i].equals("-dc"))
+		debugCodeGen = true;
 
-	    // if -sp then set corresponding boolean to stop compilation after that phase
+	    // if -sp, -ss, then set corresponding boolean to stop compilation after that phase
 	    else if (args[i].equals("-sp"))
 		stopAfterParsing = true;
+	    else if (args[i].equals("-ss"))
+		stopAfterSemant = true;
+
 
 	    // any other arguments must be input files
 	    
@@ -96,16 +126,15 @@ public class Main {
 		System.err.println("             file names must end with '.btm'");
 		showHelp();
 	    }
-	    
 	}
 
-	// final check: make sure at least one input file was specified
+	// make sure at least one input file was specified
 	if (cnt == 0) {
 	    System.err.println("Usage error: must specify some input files");
 	    showHelp();
 	}
 
-	// finally, resize inFiles to the number of specified input files (i.e., cnt)
+	// resize inFiles to the number of specified input files (i.e., cnt)
 	String[] tmp = inFiles;
 	inFiles = new String[cnt];
 	for (int i = 0; i < cnt; i++)
@@ -116,42 +145,46 @@ public class Main {
       * builds and runs each phase of the compiler
       * @param args list of commandline arguments 
       * */
-
     public static void main(String [] args) {
 	// process flags
 	processFlags(args);
 
 	try {
 
-	    // parsing: Assignment 3
+	    // parsing
 	    Parser parser = new Parser(inFiles, debugParser);
 	    Program program = parser.parse();
 
 	    if (stopAfterParsing) {
 		// if stopAfterParsing==true, then print AST and exit
-		PrintVisitor visitor =
-		    new PrintVisitor(/*start at indent 0*/0, 
-		                     /*increment by 4 each indent level*/4);
+		PrintVisitor visitor = new PrintVisitor(/*start at indent 0*/0, 
+							/*increment by 4 each indent level*/4);
+		visitor.visit( program );
+		System.exit(0);
+	    }
+	   
+	    // semantic analysis
+	    SemanticAnalyzer semanticAnalyzer = 
+		new SemanticAnalyzer(program, debugSemant);
+	    ClassTreeNode classTree = semanticAnalyzer.analyze();
+
+	    if (stopAfterSemant) {
+		// if stopAfterSemant==true, then print AST (with types) and exit
+		PrintVisitor visitor = new PrintVisitor(/*start at indent 0*/0, 
+							/*increment by 4 each indent level*/4);
 		visitor.visit(program);
 		System.exit(0);
 	    }
 
-	    // semantic analysis: Assignment 4
-	    SemanticAnalyzer semanticAnalyzer =
-		  new SemanticAnalyzer(program, debugSemant);
-	    ClassTreeNode classTree = semanticAnalyzer.analyze();
-
-	    PrintVisitor visitor =
-		new PrintVisitor(/*start at indent 0*/0, 
-		                 /*increment by 4 each indent level*/4);
-	    visitor.visit(program);
-	    System.exit(0);
-
-	    // code generation: Assignment 5
-
+	    else // (targetType == TARG_JVM) 
+            {
+		JVMCodeGenerator codeGenerator = 
+		    new JVMCodeGenerator(classTree, 
+					 debugCodeGen);
+		codeGenerator.generate();
+	    }
 	}
 
-	   
 	catch (Exception e) {
 	    e.printStackTrace();
 	    System.err.println("Internal error within compiler: stopping compilation");

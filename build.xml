@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<project name="a4" default="all" basedir=".">
+<project name="a5" default="all" basedir=".">
 
   <!-- build the compiler, build the API, and compile all test files -->
 
@@ -36,5 +36,3 @@
   </target>
 
 </project>
-
-

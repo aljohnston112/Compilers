@@ -17,7 +17,7 @@
   </condition>
 
   <property name="PPKG"       value="parser"/>
-  <property name="PSRC"       value="${PPKG}/Parser.jj"/>
+  <property name="PSRC"       value="${PPKG}/parser.jj"/>
   <property name="SPKG"       value="semant"/>
   <property name="classpath"  value="${basedir}"/>
   <property name="JAVACC"     value="../bin/lib"/>
