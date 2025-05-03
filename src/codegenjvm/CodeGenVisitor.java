@@ -1,6 +1,8 @@
 package codegenjvm;
 
 import ast.*;
+import java.util.*;
+
 import visitor.Visitor;
 
 public class CodeGenVisitor extends Visitor {
@@ -151,6 +153,14 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Class_ node) {
+        System.out.println(".source " + node.getFilename());
+        System.out.println(".class " + node.getName());
+        System.out.println(".super " + node.getParent());
+        System.out.println(".implements java/lang/Cloneable");
+        System.out.println();
+
+        visit(node.getMemberList());
+
         return null;
     }
 
@@ -161,6 +171,29 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(MemberList node) {
+        Iterator<ASTNode> it = node.getIterator();
+        HashSet<ASTNode> fields = new HashSet<>();
+        HashSet<ASTNode> methods = new HashSet<>();
+        while(it.hasNext()){
+            ASTNode member = it.next();
+            if(member instanceof Field){
+                fields.add(member);
+            } else if (member instanceof Method){
+                methods.add(member);
+            } else {
+                throw new RuntimeException("Idk something about member not being field or method ig");
+            }
+        }
+
+        it = fields.iterator();
+        while(it.hasNext()){
+            visit(it.next());
+        }
+
+        it = methods.iterator();
+        while(it.hasNext()){
+            visit(it.next());
+        }
         return null;
     }
 
@@ -171,6 +204,14 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Field node) {
+                                                        // Convert type to descriptor?
+        System.out.print(".field protected " + node.getName() + " " + node.getType());
+        
+        if(node.getInit() != null){
+            System.out.print(" = ");
+            visit(node.getInit());
+            System.out.println();
+        }
         return null;
     }
 
