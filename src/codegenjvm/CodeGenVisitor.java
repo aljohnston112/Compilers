@@ -1,17 +1,26 @@
 package codegenjvm;
 
 import ast.*;
+
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
 import java.util.*;
 
 import visitor.Visitor;
 
 public class CodeGenVisitor extends Visitor {
-    
+
+    private PrintStream outputStream;
+    private int stackSize = 0;
+    private int localsSize = 0;
+    private Class_ currentClass = null;
+
     /**
      * Initializes this code generator visitor
      */
     public CodeGenVisitor() {
-        
+        this.outputStream = System.out;
     }
 
     /* ********************/
@@ -153,14 +162,25 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Class_ node) {
-        System.out.println(".source " + node.getFilename());
-        System.out.println(".class " + node.getName());
-        System.out.println(".super " + node.getParent());
-        System.out.println(".implements java/lang/Cloneable");
-        System.out.println();
+        currentClass = node;
+        String className = node.getName();
+        try {
+            outputStream = new PrintStream(
+                    new FileOutputStream(className + ".j")
+            );
+        } catch (FileNotFoundException e) {
+            throw new RuntimeException("Unable to create jasmine file :" + e);
+        }
 
+        outputStream.println(".source " + node.getFilename());
+        outputStream.println(".class public " + className);
+        outputStream.println(
+                ".super " +
+                        CodeGenHelper.getFullyQualifiedType(node.getParent())
+        );
+        outputStream.println(".implements java/lang/Cloneable");
+        outputStream.println();
         visit(node.getMemberList());
-
         return null;
     }
 
@@ -171,28 +191,69 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(MemberList node) {
+        List<ASTNode> fields = new ArrayList<>();
+        List<ASTNode> methods = new ArrayList<>();
+
         Iterator<ASTNode> it = node.getIterator();
-        HashSet<ASTNode> fields = new HashSet<>();
-        HashSet<ASTNode> methods = new HashSet<>();
-        while(it.hasNext()){
+        while (it.hasNext()) {
             ASTNode member = it.next();
-            if(member instanceof Field){
+            if (member instanceof Field) {
                 fields.add(member);
-            } else if (member instanceof Method){
+            } else if (member instanceof Method) {
                 methods.add(member);
             } else {
-                throw new RuntimeException("Idk something about member not being field or method ig");
+                throw new RuntimeException(
+                        "Idk something about member not being field or " +
+                                "method ig"
+                );
             }
         }
 
         it = fields.iterator();
-        while(it.hasNext()){
-            visit(it.next());
+        while (it.hasNext()) {
+            it.next().accept(this);
         }
 
+        // The default constructor
+        // After fields since they may need stack space for initialization
+        localsSize = 1; // 1 for "this"
+        stackSize = 1; // 1 for "this" init
+        outputStream.println(
+                ".method public <init>()V"
+        );
+        outputStream.println("    aload_0");
+        outputStream.println(
+                "    invokespecial " +
+                        CodeGenHelper.getFullyQualifiedType(
+                                currentClass.getParent()
+                        ) + ".<init>()V"
+        );
+        outputStream.println("    return");
+        outputStream.println(".limit stack " + stackSize);
+        outputStream.println(".limit locals " + localsSize);
+        outputStream.println(".end method");
+        outputStream.println();
+
+        // The main method
+        localsSize = 2; // 2 for "String[]" and "Main"
+        stackSize = 2; // 2 for the new "Main"
+        // and the dup "Main" to invoke Main()
+        outputStream.println(".method public static main([Ljava/lang/String;)V");
+        outputStream.println("    new Main");
+        outputStream.println("    dup");
+        outputStream.println("    invokespecial Main.<init>()V");
+        outputStream.println("    astore_1");
+        outputStream.println("    aload_1");
+        outputStream.println("    invokevirtual Main.main()V");
+        outputStream.println("    return");
+        outputStream.println(".limit stack " + stackSize);
+        outputStream.println(".limit locals " + localsSize);
+        outputStream.println(".end method");
+        outputStream.println();
+
         it = methods.iterator();
-        while(it.hasNext()){
-            visit(it.next());
+        while (it.hasNext()) {
+            it.next().accept(this);
         }
         return null;
     }
@@ -204,13 +265,16 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Field node) {
-                                                        // Convert type to descriptor?
-        System.out.print(".field protected " + node.getName() + " " + node.getType());
-        
-        if(node.getInit() != null){
-            System.out.print(" = ");
-            visit(node.getInit());
-            System.out.println();
+        String typeDescriptor =
+                CodeGenHelper.convertTypeToDescriptor(node.getType());
+        outputStream.print(
+                ".field protected " + node.getName() + " " + typeDescriptor
+        );
+
+        if (node.getInit() != null) {
+            outputStream.print(" = ");
+            node.getInit().accept(this);
+            outputStream.println();
         }
         return null;
     }
@@ -222,6 +286,24 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Method node) {
+        localsSize = 1; // 1 for "this"
+        stackSize = 0;
+        outputStream.print(".method public " + node.getName() + "(");
+        Iterator<ASTNode> it = node.getFormalList().getIterator();
+        while (it.hasNext()) {
+            it.next().accept(this);
+            localsSize++;
+        }
+        String returnTypeDescriptor =
+                CodeGenHelper.convertTypeToDescriptor(node.getReturnType());
+        outputStream.println(")" + returnTypeDescriptor);
+
+        node.getStmtList().accept(this);
+        outputStream.println(".throws java/lang/CloneNotSupportedException");
+        outputStream.println(".limit stack " + stackSize);
+        outputStream.println(".limit locals " + localsSize);
+        outputStream.println(".end method");
+
         return null;
     }
 
@@ -252,9 +334,13 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(StmtList node) {
+        Iterator<ASTNode> it = node.getIterator();
+        while (it.hasNext()) {
+            it.next().accept(this);
+        }
         return null;
     }
-    
+
     /**
      * Visit a declaration statement node
      *
@@ -332,6 +418,12 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ReturnStmt node) {
+        Expr expr = node.getExpr();
+        if (expr == null) {
+            outputStream.println("    return");
+        } else {
+            throw new RuntimeException("Unimplemented");
+        }
         return null;
     }
 
@@ -687,5 +779,5 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(ConstStringExpr node) {
         return null;
     }
-    
+
 }

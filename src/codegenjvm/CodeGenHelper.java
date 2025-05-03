@@ -18,7 +18,6 @@ public class CodeGenHelper {
                 return "[I";
             case "boolean[]":
                 return "[Z";
-
             default:
                 // In the case of an object
                 // Type should be good if type checker passed
@@ -27,16 +26,20 @@ public class CodeGenHelper {
                     description += "[";
                 }
                 description += "L";
-
-                // Uh find object info
-
+                description += getFullyQualifiedType(type);
                 description += ";";
-            
+                return description;
         }
-        return null;
     }
 
-    static String convertMethodToDescriptor(Method node){
-        return null;
+    static String getFullyQualifiedType(String type){
+        // TODO other built-ins?
+        switch (type){
+            case "Object":
+                return "java/lang/Object";
+            default:
+                return type;
+        }
     }
+
 }
