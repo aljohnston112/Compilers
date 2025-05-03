@@ -23,8 +23,6 @@ public class JVMCodeGenerator {
 
     private void generate(ClassTreeNode classTree) {
         if(!classTree.isBuiltIn()){
-            String className = classTree.getName();
-            System.out.println(className);
             CodeGenVisitor codeGenVisitor = new CodeGenVisitor();
             codeGenVisitor.visit(classTree.getASTNode());
         }

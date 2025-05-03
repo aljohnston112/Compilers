@@ -2,9 +2,7 @@ package codegenjvm;
 
 import ast.*;
 
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
-import java.io.PrintStream;
+import java.io.*;
 import java.util.*;
 
 import visitor.Visitor;
@@ -12,9 +10,13 @@ import visitor.Visitor;
 public class CodeGenVisitor extends Visitor {
 
     private PrintStream outputStream;
+    private int maxStackSize = 0;
     private int stackSize = 0;
+    private int maxLocalsSize = 0;
     private int localsSize = 0;
     private Class_ currentClass = null;
+    ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+    PrintStream methodOutput = new PrintStream(buffer, true);
 
     /**
      * Initializes this code generator visitor
@@ -184,6 +186,15 @@ public class CodeGenVisitor extends Visitor {
         return null;
     }
 
+    private void flushMethodBuffer() {
+        try {
+            buffer.writeTo(outputStream);
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to write to .j file" + e);
+        }
+        buffer.reset();
+    }
+
     /**
      * Visit a list node of members
      *
@@ -209,6 +220,12 @@ public class CodeGenVisitor extends Visitor {
             }
         }
 
+        // 1 for "this"
+        localsSize = 1;
+        maxLocalsSize = 1;
+        // 1 for "this" init
+        stackSize = 1;
+        maxStackSize = 1;
         it = fields.iterator();
         while (it.hasNext()) {
             it.next().accept(this);
@@ -216,11 +233,9 @@ public class CodeGenVisitor extends Visitor {
 
         // The default constructor
         // After fields since they may need stack space for initialization
-        localsSize = 1; // 1 for "this"
-        stackSize = 1; // 1 for "this" init
-        outputStream.println(
-                ".method public <init>()V"
-        );
+        outputStream.println(".method public <init>()V");
+        outputStream.println(".limit stack " + maxStackSize);
+        outputStream.println(".limit locals " + maxLocalsSize);
         outputStream.println("    aload_0");
         outputStream.println(
                 "    invokespecial " +
@@ -228,17 +243,19 @@ public class CodeGenVisitor extends Visitor {
                                 currentClass.getParent()
                         ) + ".<init>()V"
         );
+        flushMethodBuffer();
         outputStream.println("    return");
-        outputStream.println(".limit stack " + stackSize);
-        outputStream.println(".limit locals " + localsSize);
         outputStream.println(".end method");
         outputStream.println();
 
         // The main method
-        localsSize = 2; // 2 for "String[]" and "Main"
-        stackSize = 2; // 2 for the new "Main"
-        // and the dup "Main" to invoke Main()
-        outputStream.println(".method public static main([Ljava/lang/String;)V");
+        outputStream.println(
+                ".method public static main([Ljava/lang/String;)V"
+        );
+        // 2 for the new "Main" and the dup "Main" to invoke main()
+        outputStream.println(".limit stack 2");
+        // 2 for "String[]" and "Main"
+        outputStream.println(".limit locals 2");
         outputStream.println("    new Main");
         outputStream.println("    dup");
         outputStream.println("    invokespecial Main.<init>()V");
@@ -246,11 +263,13 @@ public class CodeGenVisitor extends Visitor {
         outputStream.println("    aload_1");
         outputStream.println("    invokevirtual Main.main()V");
         outputStream.println("    return");
-        outputStream.println(".limit stack " + stackSize);
-        outputStream.println(".limit locals " + localsSize);
         outputStream.println(".end method");
         outputStream.println();
 
+        maxStackSize = 0;
+        stackSize = 0;
+        maxLocalsSize = 0;
+        localsSize = 0;
         it = methods.iterator();
         while (it.hasNext()) {
             it.next().accept(this);
@@ -271,11 +290,16 @@ public class CodeGenVisitor extends Visitor {
                 ".field protected " + node.getName() + " " + typeDescriptor
         );
 
+        int currentMaxStackSize = maxStackSize;
         if (node.getInit() != null) {
             outputStream.print(" = ");
             node.getInit().accept(this);
             outputStream.println();
+        } else {
+            // TODO  Default value
+            // May need to write to method buffer
         }
+        maxStackSize = Math.max(currentMaxStackSize, maxStackSize);
         return null;
     }
 
@@ -286,24 +310,35 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Method node) {
-        localsSize = 1; // 1 for "this"
+        buffer.reset();
+
+        // 1 for "this"
+        localsSize = 1;
+        maxLocalsSize = 1;
+        // Nothing on the stack at method start
         stackSize = 0;
-        outputStream.print(".method public " + node.getName() + "(");
+        maxStackSize = 0;
+
+        // Add formals to the locals
         Iterator<ASTNode> it = node.getFormalList().getIterator();
         while (it.hasNext()) {
             it.next().accept(this);
             localsSize++;
         }
+        maxLocalsSize = localsSize;
+
+        outputStream.print(".method public " + node.getName() + "(");
         String returnTypeDescriptor =
                 CodeGenHelper.convertTypeToDescriptor(node.getReturnType());
         outputStream.println(")" + returnTypeDescriptor);
 
+        // Need to visit the statements to get the stack and locals size
         node.getStmtList().accept(this);
+        outputStream.println(".limit stack " + maxStackSize);
+        outputStream.println(".limit locals " + maxLocalsSize);
         outputStream.println(".throws java/lang/CloneNotSupportedException");
-        outputStream.println(".limit stack " + stackSize);
-        outputStream.println(".limit locals " + localsSize);
+        flushMethodBuffer();
         outputStream.println(".end method");
-
         return null;
     }
 
@@ -420,7 +455,7 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(ReturnStmt node) {
         Expr expr = node.getExpr();
         if (expr == null) {
-            outputStream.println("    return");
+            methodOutput.println("    return");
         } else {
             throw new RuntimeException("Unimplemented");
         }
