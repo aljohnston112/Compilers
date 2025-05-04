@@ -894,7 +894,7 @@ public class CodeGenVisitor extends Visitor {
         Expr expr = node.getExpr();
         if (expr instanceof ConstIntExpr constIntExpr) {
             int i = constIntExpr.getIntConstant();
-            if (i == -1) {
+            if (i == 1) {
                 methodOutput.println("    iconst_m1");
                 methodFrame.incrementStackSize();
             } else {
