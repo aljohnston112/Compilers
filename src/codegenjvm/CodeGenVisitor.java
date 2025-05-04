@@ -168,7 +168,7 @@ public class CodeGenVisitor extends Visitor {
 
     private boolean isPrimitive(String type){
         // TODO does not handle arrays
-        return classTree.lookupClass(type) == null;
+        return classTree.lookupClass(type) == null && !type.endsWith("[]");
     }
 
     /**
@@ -422,12 +422,17 @@ public class CodeGenVisitor extends Visitor {
         String varName = node.getName();
         currentClass.getVarSymbolTable().add(varName, varType);
         int localIndex = methodFrame.addLocalVar(varName);
+        int stackSizeBeforeInit = methodFrame.getStackSize();
         node.getInit().accept(this);
-        // TODO init may not be there?
         if(isPrimitive(varType)) {
             methodOutput.println("    istore_" + localIndex);
         } else {
             methodOutput.println("    astore_" + localIndex);
+        }
+        // The variables, if any, used for initialization
+        // are no longer on the stack
+        if(methodFrame.getStackSize() > stackSizeBeforeInit){
+            methodFrame.setStackSize(stackSizeBeforeInit);
         }
         return null;
     }
@@ -439,6 +444,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ExprStmt node) {
+        node.getExpr().accept(this);
         return null;
     }
 
@@ -585,6 +591,30 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ArrayAssignExpr node) {
+        // Load the array object
+        int stackSizeBeforeAssign = methodFrame.getStackSize();
+        int array_local_index = methodFrame.getLocalIndex(node.getName());
+        if(array_local_index > 0 && array_local_index < 4) {
+            methodOutput.println("    aload_" + array_local_index);
+        } else {
+            methodOutput.println("    aload " + array_local_index);
+        }
+        methodFrame.incrementStackSize();
+
+        // Load the index
+        node.getIndex().accept(this);
+
+        // Load the init
+        node.getExpr().accept(this);
+
+        // Do the assignment
+        methodOutput.println("    iastore");
+
+        // The variables, if any, used for the assignment
+        // are no longer on the stack
+        if(methodFrame.getStackSize() > stackSizeBeforeAssign){
+            methodFrame.setStackSize(stackSizeBeforeAssign);
+        }
         return null;
     }
 
@@ -823,6 +853,12 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(VarExpr node) {
+        if(node.getExprType().equals("null")){
+            methodFrame.incrementStackSize();
+            methodOutput.println("    aconst_null");
+        } else {
+            throw new RuntimeException("Unimplemented");
+        }
         return null;
     }
 

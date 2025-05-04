@@ -8,7 +8,7 @@ public class MethodFrame {
     private int stackSize = 0;
     private int maxLocalsSize = 0;
     private int localsSize = 0;
-    private HashMap<String, Integer> localVarMap = new HashMap<>();
+    private final HashMap<String, Integer> localVarMap = new HashMap<>();
     private int currentLocalIndex = 0;
 
     public int getMaxLocalsSize() {
@@ -33,6 +33,15 @@ public class MethodFrame {
         this.maxStackSize = Math.max(this.maxStackSize, maxStackSize);
     }
 
+    public int getStackSize() {
+        return stackSize;
+    }
+
+    public void setStackSize(int stackSize) {
+        this.stackSize = stackSize;
+        updateMaxStackSizeIfNeeded(stackSize);
+    }
+
     public int addLocalVar(String varName) {
         incrementLocalsSize();
         localVarMap.put(varName, ++currentLocalIndex);
@@ -42,4 +51,5 @@ public class MethodFrame {
     public int getLocalIndex(String varName) {
         return localVarMap.get(varName);
     }
+
 }
