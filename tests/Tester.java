@@ -7,10 +7,17 @@ public class Tester {
             throws IOException, InterruptedException {
         String current_file = args[0];
 
+        String targetName;
+        if(current_file.startsWith("SubStringError")) {
+            targetName = current_file.replace("SubStringError", "substring-error");
+        } else {
+            targetName = camelToSnake(current_file);
+        }
+        System.out.println(targetName + "-------------------------------------");
         String[] command = {
                 "make",
                 "build_and_run",
-                camelToSnake(current_file)
+                targetName
         };
         runCommand(command);
         String[] command2 = {
@@ -23,6 +30,8 @@ public class Tester {
 
         String[] command3 = {"javap", "-v", "-l", "-c", "-s", "Main"};
         String o1 = captureCommandOutput(command3);
+
+        targetName += ".jar";
         String[] command4 = {
                 "javap",
                 "-v",
@@ -30,7 +39,7 @@ public class Tester {
                 "-c",
                 "-s",
                 "-classpath",
-                camelToSnake(current_file) + ".jar",
+                targetName,
                 "Main"
         };
         String o2 = captureCommandOutput(command4);

@@ -567,7 +567,9 @@ public class CodeGenVisitor extends Visitor {
         String returnType = method.getReturnType();
         methodOutput.println(
                 "    invokevirtual " +
-                        refExpr.getExprType() + "." + methodName + "(" +
+                        CodeGenHelper.getFullyQualifiedType(
+                                refExpr.getExprType()
+                        ) + "." + methodName + "(" +
                         CodeGenHelper.convertActualListToDescriptor(
                                 node.getActualList()
                         ) + ")" +
@@ -927,7 +929,18 @@ public class CodeGenVisitor extends Visitor {
             methodFrame.incrementStackSize();
             methodOutput.println("    aconst_null");
         } else {
-            throw new RuntimeException("Unimplemented");
+            int i = methodFrame.getLocalIndex(node.getName());
+            methodFrame.incrementStackSize();
+            if(isPrimitive(node.getExprType())){
+                methodOutput.print("    iload");
+            } else {
+                methodOutput.print("    aload");
+            }
+            if (i > 0 && i < 4) {
+                methodOutput.println("_" + i);
+            } else {
+                methodOutput.println(" " + i);
+            }
         }
         return null;
     }
