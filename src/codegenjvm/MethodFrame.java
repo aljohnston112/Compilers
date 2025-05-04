@@ -29,6 +29,13 @@ public class MethodFrame {
         maxStackSize = Math.max(stackSize, maxStackSize);
     }
 
+    public void decrementStackSize() {
+        stackSize--;
+        if(stackSize < 0){
+            throw new RuntimeException("Invalid stack size");
+        }
+    }
+
     public void updateMaxStackSizeIfNeeded(int maxStackSize) {
         this.maxStackSize = Math.max(this.maxStackSize, maxStackSize);
     }

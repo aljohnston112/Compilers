@@ -13,7 +13,12 @@ public class Tester {
                 camelToSnake(current_file)
         };
         runCommand(command);
-        String[] command2 = {"javac", current_file + ".java"};
+        String[] command2 = {
+                "javac",
+                "--class-path",
+                "../lib",
+                current_file + ".java"
+        };
         runCommand(command2);
 
         String[] command3 = {"javap", "-v", "-l", "-c", "-s", "Main"};

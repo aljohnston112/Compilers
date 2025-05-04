@@ -166,7 +166,7 @@ public class CodeGenVisitor extends Visitor {
         exitScope(currentClass);
     }
 
-    private boolean isPrimitive(String type){
+    private boolean isPrimitive(String type) {
         // TODO does not handle arrays
         return classTree.lookupClass(type) == null && !type.endsWith("[]");
     }
@@ -424,14 +424,14 @@ public class CodeGenVisitor extends Visitor {
         int localIndex = methodFrame.addLocalVar(varName);
         int stackSizeBeforeInit = methodFrame.getStackSize();
         node.getInit().accept(this);
-        if(isPrimitive(varType)) {
+        if (isPrimitive(varType)) {
             methodOutput.println("    istore_" + localIndex);
         } else {
             methodOutput.println("    astore_" + localIndex);
         }
         // The variables, if any, used for initialization
         // are no longer on the stack
-        if(methodFrame.getStackSize() > stackSizeBeforeInit){
+        if (methodFrame.getStackSize() > stackSizeBeforeInit) {
             methodFrame.setStackSize(stackSizeBeforeInit);
         }
         return null;
@@ -444,7 +444,20 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ExprStmt node) {
-        node.getExpr().accept(this);
+        Expr expr = node.getExpr();
+        expr.accept(this);
+
+        // Unused return type needs to be popped
+        if (expr instanceof DispatchExpr dispatchExpr) {
+            String objectType = dispatchExpr.getRefExpr().getExprType();
+            Method method = (Method) classTree
+                    .lookupClass(objectType)
+                    .getMethodSymbolTable()
+                    .lookup(dispatchExpr.getMethodName());
+            if (!method.getReturnType().equals("null")) {
+                methodOutput.println("    pop");
+            }
+        }
         return null;
     }
 
@@ -521,6 +534,10 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ExprList node) {
+        Iterator<ASTNode> it = node.getIterator();
+        while (it.hasNext()) {
+            it.next().accept(this);
+        }
         return null;
     }
 
@@ -531,6 +548,47 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(DispatchExpr node) {
+        int stackSizeBeforeInit = methodFrame.getStackSize();
+
+        // TODO ref might be super or this
+        Expr refExpr = node.getRefExpr();
+        refExpr.accept(this);
+        // The object to be messaged is on the stack
+
+        // Add the args to the stack
+        node.getActualList().accept(this);
+
+        // Invoke the method
+        String methodName = node.getMethodName();
+        Method method = (Method) classTree
+                .lookupClass(node.getExprType())
+                .getMethodSymbolTable()
+                .lookup(methodName);
+        String returnType = method.getReturnType();
+        methodOutput.println(
+                "    invokevirtual " +
+                        refExpr.getExprType() + "." + methodName + "(" +
+                        CodeGenHelper.convertActualListToDescriptor(
+                                node.getActualList()
+                        ) + ")" +
+                        CodeGenHelper.convertTypeToDescriptor(returnType)
+        );
+
+        // There may be a return value on the stack
+        if (returnType.equals("null")) {
+            // The variables, if any, used for the dispatch
+            // are no longer on the stack
+            if (methodFrame.getStackSize() > stackSizeBeforeInit) {
+                methodFrame.setStackSize(stackSizeBeforeInit);
+            }
+        } else {
+            // The variables, if any, used for the dispatch
+            // are no longer on the stack, but the return value is
+            if (methodFrame.getStackSize() > stackSizeBeforeInit + 1) {
+                methodFrame.setStackSize(stackSizeBeforeInit + 1);
+            }
+        }
+
         return null;
     }
 
@@ -541,6 +599,18 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(NewExpr node) {
+        // Create the object
+        String type = node.getType();
+        methodOutput.println("    new " + type);
+        methodFrame.incrementStackSize();
+
+        // Dup it
+        methodOutput.println("    dup");
+        methodFrame.incrementStackSize();
+
+        // Init the object
+        methodOutput.println("    invokespecial " + type + ".<init>()V");
+        methodFrame.decrementStackSize();
         return null;
     }
 
@@ -594,7 +664,7 @@ public class CodeGenVisitor extends Visitor {
         // Load the array object
         int stackSizeBeforeAssign = methodFrame.getStackSize();
         int array_local_index = methodFrame.getLocalIndex(node.getName());
-        if(array_local_index > 0 && array_local_index < 4) {
+        if (array_local_index > 0 && array_local_index < 4) {
             methodOutput.println("    aload_" + array_local_index);
         } else {
             methodOutput.println("    aload " + array_local_index);
@@ -612,7 +682,7 @@ public class CodeGenVisitor extends Visitor {
 
         // The variables, if any, used for the assignment
         // are no longer on the stack
-        if(methodFrame.getStackSize() > stackSizeBeforeAssign){
+        if (methodFrame.getStackSize() > stackSizeBeforeAssign) {
             methodFrame.setStackSize(stackSizeBeforeAssign);
         }
         return null;
@@ -853,7 +923,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(VarExpr node) {
-        if(node.getExprType().equals("null")){
+        if (node.getExprType().equals("null")) {
             methodFrame.incrementStackSize();
             methodOutput.println("    aconst_null");
         } else {
@@ -872,7 +942,7 @@ public class CodeGenVisitor extends Visitor {
         // Load the array object
         int stackSizeBeforeArrayAccess = methodFrame.getStackSize();
         int array_local_index = methodFrame.getLocalIndex(node.getName());
-        if(array_local_index > 0 && array_local_index < 4) {
+        if (array_local_index > 0 && array_local_index < 4) {
             methodOutput.println("    aload_" + array_local_index);
         } else {
             methodOutput.println("    aload " + array_local_index);
@@ -887,7 +957,7 @@ public class CodeGenVisitor extends Visitor {
 
         // The variables, if any, used for the array access
         // are no longer on the stack
-        if(methodFrame.getStackSize() > stackSizeBeforeArrayAccess){
+        if (methodFrame.getStackSize() > stackSizeBeforeArrayAccess) {
             methodFrame.setStackSize(stackSizeBeforeArrayAccess);
         }
         return null;
@@ -902,11 +972,11 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(ConstIntExpr node) {
         int i = node.getIntConstant();
         methodFrame.incrementStackSize();
-        if(i >= -1 && i <= 5){
+        if (i >= -1 && i <= 5) {
             methodOutput.println("    iconst_" + i);
-        } else if(i >= -128 && i <= 127){
+        } else if (i >= -128 && i <= 127) {
             methodOutput.println("    bipush " + i);
-        } else if(i >= -32768 && i <= 32767){
+        } else if (i >= -32768 && i <= 32767) {
             methodOutput.println("    sipush " + i);
         } else {
             methodOutput.println("    ldc " + i);
@@ -931,6 +1001,14 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ConstStringExpr node) {
+        // TODO other excape characters
+        methodOutput.println(
+                "    ldc \"" + node.getConstant().replace(
+                        "\\n",
+                        "\\u000A"
+                ) + "\""
+        );
+        methodFrame.incrementStackSize();
         return null;
     }
 

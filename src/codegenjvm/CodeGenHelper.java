@@ -2,6 +2,8 @@ package codegenjvm;
 
 import ast.*;
 
+import java.util.Iterator;
+
 public class CodeGenHelper {
     
 
@@ -37,9 +39,21 @@ public class CodeGenHelper {
         switch (type){
             case "Object":
                 return "java/lang/Object";
+            case "String":
+                return "java/lang/String";
             default:
                 return type;
         }
     }
 
+    public static String convertActualListToDescriptor(ExprList actualList) {
+        StringBuilder descriptor = new StringBuilder();
+        Iterator<ASTNode> it = actualList.getIterator();
+        while(it.hasNext()){
+            descriptor.append(
+                    convertTypeToDescriptor(((Expr) it.next()).getExprType())
+            );
+        }
+        return descriptor.toString();
+    }
 }
