@@ -875,6 +875,21 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(UnaryNegExpr node) {
+        Expr expr = node.getExpr();
+        if(expr instanceof  ConstIntExpr constIntExpr){
+            int i = constIntExpr.getIntConstant();
+            if(i == -1) {
+                methodOutput.println("    iconst_m1");
+                methodFrame.incrementStackSize();
+            } else {
+                expr.accept(this);
+            }
+        } else {
+            expr.accept(this);
+            methodOutput.println("    iconst_m1");
+            methodOutput.println("    ixor");
+            methodFrame.incrementStackSize();
+        }
         return null;
     }
 
@@ -985,7 +1000,7 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(ConstIntExpr node) {
         int i = node.getIntConstant();
         methodFrame.incrementStackSize();
-        if (i >= -1 && i <= 5) {
+        if (i >= 0 && i <= 5) {
             methodOutput.println("    iconst_" + i);
         } else if (i >= -128 && i <= 127) {
             methodOutput.println("    bipush " + i);
