@@ -16,3 +16,8 @@ build_and_run:
 	cd tests && \
 	ant $(BTM_FILE) && \
 	java -jar $(basename $(BTM_FILE)).jar
+
+run_tester: Tester.class
+	java Tester $(word 2,$(ARGS))
+Tester.class: Tester.java
+	javac Tester.java
