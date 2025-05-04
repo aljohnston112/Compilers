@@ -623,6 +623,22 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(NewArrayExpr node) {
+        int stackSizeBeforeArrayCreation = methodFrame.getStackSize();
+
+        // Get the index
+        node.getSize().accept(this);
+
+        // The variables, if any, used for the array size
+        // are no longer on the stack
+        if (methodFrame.getStackSize() > stackSizeBeforeArrayCreation) {
+            methodFrame.setStackSize(stackSizeBeforeArrayCreation);
+        }
+
+        // Get the array type
+        String type = CodeGenHelper.getFullyQualifiedType(node.getType());
+        // Create the array
+        methodOutput.println("    newarray " + type);
+        methodFrame.incrementStackSize();
         return null;
     }
 
@@ -876,9 +892,9 @@ public class CodeGenVisitor extends Visitor {
      */
     public Object visit(UnaryNegExpr node) {
         Expr expr = node.getExpr();
-        if(expr instanceof  ConstIntExpr constIntExpr){
+        if (expr instanceof ConstIntExpr constIntExpr) {
             int i = constIntExpr.getIntConstant();
-            if(i == -1) {
+            if (i == -1) {
                 methodOutput.println("    iconst_m1");
                 methodFrame.incrementStackSize();
             } else {
@@ -946,7 +962,7 @@ public class CodeGenVisitor extends Visitor {
         } else {
             int i = methodFrame.getLocalIndex(node.getName());
             methodFrame.incrementStackSize();
-            if(isPrimitive(node.getExprType())){
+            if (isPrimitive(node.getExprType())) {
                 methodOutput.print("    iload");
             } else {
                 methodOutput.print("    aload");
