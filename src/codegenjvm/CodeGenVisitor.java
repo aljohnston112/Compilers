@@ -869,6 +869,27 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ArrayExpr node) {
+        // Load the array object
+        int stackSizeBeforeArrayAccess = methodFrame.getStackSize();
+        int array_local_index = methodFrame.getLocalIndex(node.getName());
+        if(array_local_index > 0 && array_local_index < 4) {
+            methodOutput.println("    aload_" + array_local_index);
+        } else {
+            methodOutput.println("    aload " + array_local_index);
+        }
+        methodFrame.incrementStackSize();
+
+        // Load the index
+        node.getIndex().accept(this);
+
+        // Get the value out of the array
+        methodOutput.println("    iaload");
+
+        // The variables, if any, used for the array access
+        // are no longer on the stack
+        if(methodFrame.getStackSize() > stackSizeBeforeArrayAccess){
+            methodFrame.setStackSize(stackSizeBeforeArrayAccess);
+        }
         return null;
     }
 
