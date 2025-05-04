@@ -5,24 +5,25 @@ import ast.*;
 import java.io.*;
 import java.util.*;
 
+import util.ClassTreeNode;
 import visitor.Visitor;
 
 public class CodeGenVisitor extends Visitor {
 
+    private final ClassTreeNode classTree;
     private PrintStream outputStream;
-    private int maxStackSize = 0;
-    private int stackSize = 0;
-    private int maxLocalsSize = 0;
-    private int localsSize = 0;
-    private Class_ currentClass = null;
+    private ClassTreeNode currentClass;
     ByteArrayOutputStream buffer = new ByteArrayOutputStream();
     PrintStream methodOutput = new PrintStream(buffer, true);
+    MethodFrame methodFrame;
 
     /**
      * Initializes this code generator visitor
      */
-    public CodeGenVisitor() {
+    public CodeGenVisitor(ClassTreeNode classTree) {
         this.outputStream = System.out;
+        this.classTree = classTree;
+        this.currentClass = classTree;
     }
 
     /* ********************/
@@ -138,6 +139,39 @@ public class CodeGenVisitor extends Visitor {
     /* ************************/
 
     /**
+     * Enter a new scope.
+     *
+     * @param node The class to start a new scope in.
+     */
+    protected void enterScope(ClassTreeNode node) {
+        node.getVarSymbolTable().enterScope();
+        node.getMethodSymbolTable().enterScope();
+    }
+
+    /**
+     * Exits the current scope.
+     *
+     * @param node The class to exit the current scope of.
+     */
+    protected void exitScope(ClassTreeNode node) {
+        node.getVarSymbolTable().exitScope();
+        node.getMethodSymbolTable().exitScope();
+    }
+
+    private void enterScope() {
+        enterScope(currentClass);
+    }
+
+    private void exitScope() {
+        exitScope(currentClass);
+    }
+
+    private boolean isPrimitive(String type){
+        // TODO does not handle arrays
+        return classTree.lookupClass(type) == null;
+    }
+
+    /**
      * Visit a program node
      *
      * @param node the program node
@@ -164,7 +198,8 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Class_ node) {
-        currentClass = node;
+        currentClass = classTree.lookupClass(node.getName());
+        enterScope();
         String className = node.getName();
         try {
             outputStream = new PrintStream(
@@ -183,6 +218,7 @@ public class CodeGenVisitor extends Visitor {
         outputStream.println(".implements java/lang/Cloneable");
         outputStream.println();
         visit(node.getMemberList());
+        exitScope();
         return null;
     }
 
@@ -220,12 +256,12 @@ public class CodeGenVisitor extends Visitor {
             }
         }
 
+        // For the default constructor
+        methodFrame = new MethodFrame();
         // 1 for "this"
-        localsSize = 1;
-        maxLocalsSize = 1;
+        methodFrame.incrementLocalsSize();
         // 1 for "this" init
-        stackSize = 1;
-        maxStackSize = 1;
+        methodFrame.incrementStackSize();
         it = fields.iterator();
         while (it.hasNext()) {
             it.next().accept(this);
@@ -234,13 +270,13 @@ public class CodeGenVisitor extends Visitor {
         // The default constructor
         // After fields since they may need stack space for initialization
         outputStream.println(".method public <init>()V");
-        outputStream.println(".limit stack " + maxStackSize);
-        outputStream.println(".limit locals " + maxLocalsSize);
+        outputStream.println(".limit stack " + methodFrame.getMaxStackSize());
+        outputStream.println(".limit locals " + methodFrame.getMaxLocalsSize());
         outputStream.println("    aload_0");
         outputStream.println(
                 "    invokespecial " +
                         CodeGenHelper.getFullyQualifiedType(
-                                currentClass.getParent()
+                                currentClass.getParent().getName()
                         ) + ".<init>()V"
         );
         flushMethodBuffer();
@@ -266,10 +302,6 @@ public class CodeGenVisitor extends Visitor {
         outputStream.println(".end method");
         outputStream.println();
 
-        maxStackSize = 0;
-        stackSize = 0;
-        maxLocalsSize = 0;
-        localsSize = 0;
         it = methods.iterator();
         while (it.hasNext()) {
             it.next().accept(this);
@@ -290,7 +322,7 @@ public class CodeGenVisitor extends Visitor {
                 ".field protected " + node.getName() + " " + typeDescriptor
         );
 
-        int currentMaxStackSize = maxStackSize;
+        int currentMaxStackSize = methodFrame.getMaxStackSize();
         if (node.getInit() != null) {
             outputStream.print(" = ");
             node.getInit().accept(this);
@@ -299,7 +331,9 @@ public class CodeGenVisitor extends Visitor {
             // TODO  Default value
             // May need to write to method buffer
         }
-        maxStackSize = Math.max(currentMaxStackSize, maxStackSize);
+        // The init may have more than one variable
+        // so a single increments would not work
+        methodFrame.updateMaxStackSizeIfNeeded(currentMaxStackSize);
         return null;
     }
 
@@ -310,22 +344,16 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Method node) {
+        methodFrame = new MethodFrame();
+        enterScope();
         buffer.reset();
 
         // 1 for "this"
-        localsSize = 1;
-        maxLocalsSize = 1;
+        methodFrame.incrementLocalsSize();
         // Nothing on the stack at method start
-        stackSize = 0;
-        maxStackSize = 0;
 
         // Add formals to the locals
-        Iterator<ASTNode> it = node.getFormalList().getIterator();
-        while (it.hasNext()) {
-            it.next().accept(this);
-            localsSize++;
-        }
-        maxLocalsSize = localsSize;
+        node.getFormalList().accept(this);
 
         outputStream.print(".method public " + node.getName() + "(");
         String returnTypeDescriptor =
@@ -334,11 +362,12 @@ public class CodeGenVisitor extends Visitor {
 
         // Need to visit the statements to get the stack and locals size
         node.getStmtList().accept(this);
-        outputStream.println(".limit stack " + maxStackSize);
-        outputStream.println(".limit locals " + maxLocalsSize);
+        outputStream.println(".limit stack " + methodFrame.getMaxStackSize());
+        outputStream.println(".limit locals " + methodFrame.getMaxLocalsSize());
         outputStream.println(".throws java/lang/CloneNotSupportedException");
         flushMethodBuffer();
         outputStream.println(".end method");
+        exitScope();
         return null;
     }
 
@@ -349,6 +378,10 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(FormalList node) {
+        Iterator<ASTNode> it = node.getIterator();
+        while (it.hasNext()) {
+            it.next().accept(this);
+        }
         return null;
     }
 
@@ -359,6 +392,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Formal node) {
+        methodFrame.incrementLocalsSize();
         return null;
     }
 
@@ -369,6 +403,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(StmtList node) {
+        // TODO missing return is not handled
         Iterator<ASTNode> it = node.getIterator();
         while (it.hasNext()) {
             it.next().accept(this);
@@ -383,6 +418,17 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(DeclStmt node) {
+        String varType = node.getType();
+        String varName = node.getName();
+        currentClass.getVarSymbolTable().add(varName, varType);
+        int localIndex = methodFrame.addLocalVar(varName);
+        node.getInit().accept(this);
+        // TODO init may not be there?
+        if(isPrimitive(varType)) {
+            methodOutput.println("    istore_" + localIndex);
+        } else {
+            methodOutput.println("    astore_" + localIndex);
+        }
         return null;
     }
 
@@ -626,23 +672,16 @@ public class CodeGenVisitor extends Visitor {
     }
 
     /**
-     * Visit a binary arithmetic expression node
-     *
-     * @param node the binary arithmetic expression node
-     * @return null
-     */
-    private Object visitBinaryArithExpr(BinaryArithExpr node) {
-        return null;
-    }
-
-    /**
      * Visit a binary arithmetic plus expression node
      *
      * @param node the binary arithmetic plus expression node
      * @return null
      */
     public Object visit(BinaryArithPlusExpr node) {
-        return visitBinaryArithExpr(node);
+        node.getLeftExpr().accept(this);
+        node.getRightExpr().accept(this);
+        methodOutput.println("    iadd");
+        return null;
     }
 
     /**
@@ -652,7 +691,10 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryArithMinusExpr node) {
-        return visitBinaryArithExpr(node);
+        node.getLeftExpr().accept(this);
+        node.getRightExpr().accept(this);
+        methodOutput.println("    isub");
+        return null;
     }
 
     /**
@@ -662,7 +704,10 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryArithTimesExpr node) {
-        return visitBinaryArithExpr(node);
+        node.getLeftExpr().accept(this);
+        node.getRightExpr().accept(this);
+        methodOutput.println("    imul");
+        return null;
     }
 
     /**
@@ -672,7 +717,10 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryArithDivideExpr node) {
-        return visitBinaryArithExpr(node);
+        node.getLeftExpr().accept(this);
+        node.getRightExpr().accept(this);
+        methodOutput.println("    idiv");
+        return null;
     }
 
     /**
@@ -682,7 +730,10 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryArithModulusExpr node) {
-        return visitBinaryArithExpr(node);
+        node.getLeftExpr().accept(this);
+        node.getRightExpr().accept(this);
+        methodOutput.println("    irem");
+        return null;
     }
 
     /**
@@ -792,6 +843,17 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ConstIntExpr node) {
+        int i = node.getIntConstant();
+        methodFrame.incrementStackSize();
+        if(i >= -1 && i <= 5){
+            methodOutput.println("    iconst_" + i);
+        } else if(i >= -128 && i <= 127){
+            methodOutput.println("    bipush " + i);
+        } else if(i >= -32768 && i <= 32767){
+            methodOutput.println("    sipush " + i);
+        } else {
+            methodOutput.println("    ldc " + i);
+        }
         return null;
     }
 
