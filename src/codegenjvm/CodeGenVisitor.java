@@ -454,7 +454,7 @@ public class CodeGenVisitor extends Visitor {
                     .lookupClass(objectType)
                     .getMethodSymbolTable()
                     .lookup(dispatchExpr.getMethodName());
-            if (!method.getReturnType().equals("null")) {
+            if (!method.getReturnType().equals("void")) {
                 methodOutput.println("    pop");
                 methodFrame.decrementStackSize();
             }
@@ -570,7 +570,7 @@ public class CodeGenVisitor extends Visitor {
         // Invoke the method
         String methodName = node.getMethodName();
         Method method = (Method) classTree
-                .lookupClass(node.getExprType())
+                .lookupClass(refExpr.getExprType())
                 .getMethodSymbolTable()
                 .lookup(methodName);
         String returnType = method.getReturnType();

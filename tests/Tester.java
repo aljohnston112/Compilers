@@ -10,10 +10,11 @@ public class Tester {
         String targetName;
         if(current_file.startsWith("SubStringError")) {
             targetName = current_file.replace("SubStringError", "substring-error");
-        } else {
+        } else if(current_file.startsWith("IOReadError")){
+            targetName = current_file.replace("IOReadError", "io-read-error");
+        }else {
             targetName = camelToSnake(current_file);
         }
-        System.out.println(targetName + "-------------------------------------");
         String[] command = {
                 "make",
                 "build_and_run",
