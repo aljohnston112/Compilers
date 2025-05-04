@@ -456,8 +456,17 @@ public class CodeGenVisitor extends Visitor {
                     .lookup(dispatchExpr.getMethodName());
             if (!method.getReturnType().equals("null")) {
                 methodOutput.println("    pop");
+                methodFrame.decrementStackSize();
             }
         }
+
+        // TODO Unused cast expressions need to be popped?
+        if (expr instanceof CastExpr) {
+            methodOutput.println("    pop");
+            methodFrame.decrementStackSize();
+        }
+
+        // TODO probably more cases where the stack needs to be popped
         return null;
     }
 
@@ -664,6 +673,16 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(CastExpr node) {
+        String nodeType = node.getType();
+        Expr rhsExpr = node.getExpr();
+        rhsExpr.accept(this);
+        if (!nodeType.equals("Object") &&
+                !nodeType.equals(rhsExpr.getExprType()) &&
+                // TODO Not sure if upcast check is needed
+                !node.getUpCast()
+        ) {
+            methodOutput.println("    checkcast " + nodeType);
+        }
         return null;
     }
 
@@ -686,14 +705,14 @@ public class CodeGenVisitor extends Visitor {
             methodOutput.print("    astore");
         }
         int i = methodFrame.getLocalIndex(node.getName());
-        if(i < 4){
+        if (i < 4) {
             methodOutput.println("_" + i);
         } else {
             methodOutput.println(" " + i);
         }
 
         // The variables used to do the assignment are no longer on the stack
-        if(stackSizeBeforeAssign < methodFrame.getStackSize()){
+        if (stackSizeBeforeAssign < methodFrame.getStackSize()) {
             methodFrame.setStackSize(stackSizeBeforeAssign);
         }
 
