@@ -586,7 +586,7 @@ public class CodeGenVisitor extends Visitor {
         );
 
         // There may be a return value on the stack
-        if (returnType.equals("null")) {
+        if (returnType.equals("void")) {
             // The variables, if any, used for the dispatch
             // are no longer on the stack
             if (methodFrame.getStackSize() > stackSizeBeforeInit) {
@@ -1092,7 +1092,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ConstStringExpr node) {
-        // TODO other excape characters
+        // TODO other escape characters
         methodOutput.println(
                 "    ldc \"" + node.getConstant().replace(
                         "\\n",

@@ -8,11 +8,13 @@ public class Tester {
         String current_file = args[0];
 
         String targetName;
-        if(current_file.startsWith("SubStringError")) {
+        if (current_file.startsWith("SubStringError")) {
             targetName = current_file.replace("SubStringError", "substring-error");
-        } else if(current_file.startsWith("IOReadError")){
+        } else if (current_file.startsWith("IOReadError")) {
             targetName = current_file.replace("IOReadError", "io-read-error");
-        }else {
+        } else if (current_file.startsWith("IOWriteError")) {
+            targetName = current_file.replace("IOWriteError", "io-write-error");
+        } else {
             targetName = camelToSnake(current_file);
         }
         String[] command = {
