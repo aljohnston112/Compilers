@@ -635,9 +635,14 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // Get the array type
+        boolean isPrimitive = isPrimitive(node.getType());
         String type = CodeGenHelper.getFullyQualifiedType(node.getType());
         // Create the array
-        methodOutput.println("    newarray " + type);
+        if (isPrimitive) {
+            methodOutput.println("    newarray " + type);
+        } else {
+            methodOutput.println("    anewarray " + type);
+        }
         methodFrame.incrementStackSize();
         return null;
     }
@@ -669,6 +674,29 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(AssignExpr node) {
+        int stackSizeBeforeAssign = methodFrame.getStackSize();
+
+        node.getExpr().accept(this);
+
+        // Store the rhs to the variable on the lhs
+        String type = node.getExprType();
+        if (isPrimitive(type)) {
+            methodOutput.print("    istore");
+        } else {
+            methodOutput.print("    astore");
+        }
+        int i = methodFrame.getLocalIndex(node.getName());
+        if(i < 4){
+            methodOutput.println("_" + i);
+        } else {
+            methodOutput.println(" " + i);
+        }
+
+        // The variables used to do the assignment are no longer on the stack
+        if(stackSizeBeforeAssign < methodFrame.getStackSize()){
+            methodFrame.setStackSize(stackSizeBeforeAssign);
+        }
+
         return null;
     }
 
