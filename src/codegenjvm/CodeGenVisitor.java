@@ -8,17 +8,39 @@ import java.util.*;
 import util.ClassTreeNode;
 import visitor.Visitor;
 
+/**
+ * Visits a ClassTreeNode and generates a .j file
+ * for the classes contained in the node.
+ * The .j files can be passed through Jasmine to generate class files.
+ */
 public class CodeGenVisitor extends Visitor {
 
+    // Needed to look up classes
     private final ClassTreeNode classTree;
-    private PrintStream outputStream;
     private ClassTreeNode currentClass;
-    ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-    PrintStream methodOutput = new PrintStream(buffer, true);
-    MethodFrame methodFrame;
-    Queue<Integer> postfixIncQueue = new LinkedList<>();
-    Queue<Integer> postfixDecQueue = new LinkedList<>();
-    String loopEndLabel;
+
+    // Output for the .j file
+    private PrintStream outputStream;
+
+    // These are needed as intermediate output for methods
+    // as the stack and locals size are not known
+    // before the code is printed
+    private final ByteArrayOutputStream methodBuffer
+            = new ByteArrayOutputStream();
+    private final PrintStream methodOutput =
+            new PrintStream(methodBuffer, true);
+
+    // Holds frame information
+    // Stack size, locals size, locals, labels
+    private MethodFrame methodFrame;
+
+    // Needed so postfix expressions can be executed after their line
+    private final Queue<Integer> postfixIncQueue = new LinkedList<>();
+    private final Queue<Integer> postfixDecQueue = new LinkedList<>();
+
+    // Needed for the break statement
+    // TODO nested loop will required a queue
+    private String loopEndLabel;
 
     /**
      * Initializes this code generator visitor
@@ -157,21 +179,66 @@ public class CodeGenVisitor extends Visitor {
      * @param node The class to exit the current scope of.
      */
     protected void exitScope(ClassTreeNode node) {
+        // TODO remove any local vars from the method frame
         node.getVarSymbolTable().exitScope();
         node.getMethodSymbolTable().exitScope();
     }
 
+    /**
+     * Enter a new scope in the current class.
+     */
     private void enterScope() {
         enterScope(currentClass);
     }
 
+    /**
+     * Enter a new scope in the current class.
+     */
     private void exitScope() {
         exitScope(currentClass);
     }
 
+    /**
+     * Checks if the given type is primitive.
+     *
+     * @param type The type name.
+     * @return true if the given type is primitive, else false.
+     */
     private boolean isPrimitive(String type) {
-        // TODO does not handle arrays
-        return classTree.lookupClass(type) == null && !type.endsWith("[]");
+        return classTree.lookupClass(type) == null &&
+                !type.endsWith("[]");
+    }
+
+    /**
+     * Flushes the method buffer to the .j file,
+     * then clears the method buffer.
+     */
+    private void flushAndClearMethodBuffer() {
+        try {
+            methodBuffer.writeTo(outputStream);
+        } catch (IOException e) {
+            throw new RuntimeException(
+                    "Failed to write to .j file" + e
+            );
+        }
+        methodBuffer.reset();
+    }
+
+    private void preLineCheck() {
+        if (!postfixDecQueue.isEmpty() ||
+                !postfixIncQueue.isEmpty()
+        ) {
+            throw new RuntimeException(
+                    "I do not think this should happen"
+            );
+        }
+    }
+
+    private void postLineCheck() {
+        while (!postfixIncQueue.isEmpty()) {
+            int i = postfixIncQueue.poll();
+            methodOutput.println("    iinc " + i + " 1");
+        }
     }
 
     /**
@@ -202,91 +269,93 @@ public class CodeGenVisitor extends Visitor {
      */
     public Object visit(Class_ node) {
         currentClass = classTree.lookupClass(node.getName());
+
         enterScope();
+
+        // Create the .j file
         String className = node.getName();
         try {
             outputStream = new PrintStream(
                     new FileOutputStream(className + ".j")
             );
         } catch (FileNotFoundException e) {
-            throw new RuntimeException("Unable to create jasmine file :" + e);
+            throw new RuntimeException(
+                    "Unable to create jasmine file :" + e
+            );
         }
 
+        // Create the .j file header code
+        String qualifiedParentType =
+                CodeGenHelper.getFullyQualifiedType(node.getParent());
         outputStream.println(".source " + node.getFilename());
         outputStream.println(".class public " + className);
-        outputStream.println(
-                ".super " +
-                        CodeGenHelper.getFullyQualifiedType(node.getParent())
-        );
+        outputStream.println(".super " + qualifiedParentType);
         outputStream.println(".implements java/lang/Cloneable");
         outputStream.println();
+
+        // Add the fields and methods to the .j file
         visit(node.getMemberList());
+
         exitScope();
+
         return null;
     }
 
-    private void flushMethodBuffer() {
-        try {
-            buffer.writeTo(outputStream);
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to write to .j file" + e);
-        }
-        buffer.reset();
-    }
-
     /**
-     * Visit a list node of members
+     * Writes the default constructor to the .j file.
      *
-     * @param node the member list node
-     * @return null
+     * @param fields The fields of the class
+     *               whose default constructor is being generated.
      */
-    public Object visit(MemberList node) {
-        List<ASTNode> fields = new ArrayList<>();
-        List<ASTNode> methods = new ArrayList<>();
-
-        Iterator<ASTNode> it = node.getIterator();
-        while (it.hasNext()) {
-            ASTNode member = it.next();
-            if (member instanceof Field) {
-                fields.add(member);
-            } else if (member instanceof Method) {
-                methods.add(member);
-            } else {
-                throw new RuntimeException(
-                        "Idk something about member not being field or " +
-                                "method ig"
-                );
-            }
-        }
-
-        // For the default constructor
+    private void writeDefaultConstructor(List<ASTNode> fields) {
         methodFrame = new MethodFrame();
-        // 1 for "this"
-        methodFrame.incrementLocalsSize();
-        // 1 for "this" init
+        methodFrame.addLocalVar("this");
+
+        // For the aload_0 below
+        // Put here to avoid using the method buffer
         methodFrame.incrementStackSize();
-        it = fields.iterator();
-        while (it.hasNext()) {
-            it.next().accept(this);
+
+        // The code for the initialization of fields
+        // is written to the method buffer
+        for (ASTNode field : fields) {
+            field.accept(this);
         }
 
-        // The default constructor
-        // After fields since they may need stack space for initialization
+        // Write the method header to the .j file
+        // After fields since they may need stack space
+        // for initialization
         outputStream.println(".method public <init>()V");
-        outputStream.println(".limit stack " + methodFrame.getMaxStackSize());
-        outputStream.println(".limit locals " + methodFrame.getMaxLocalsSize());
+        outputStream.println(
+                ".limit stack " + methodFrame.getMaxStackSize()
+        );
+        outputStream.println(
+                ".limit locals " + methodFrame.getMaxLocalsSize()
+        );
+
+        // Write the init to the .j file
         outputStream.println("    aload_0");
+        String qualifiedParentType =
+                CodeGenHelper.getFullyQualifiedType(
+                        currentClass.getParent().getName()
+                );
         outputStream.println(
                 "    invokespecial " +
-                        CodeGenHelper.getFullyQualifiedType(
-                                currentClass.getParent().getName()
-                        ) + ".<init>()V"
+                        qualifiedParentType + ".<init>()V"
         );
-        flushMethodBuffer();
+
+        // Write the field initialization code to the .j file
+        flushAndClearMethodBuffer();
+
+        // Write the end of the method to the .j file
         outputStream.println("    return");
         outputStream.println(".end method");
         outputStream.println();
+    }
 
+    /**
+     * Writes the main method to the .j file.
+     */
+    private void writeMain() {
         // The main method
         outputStream.println(
                 ".method public static main([Ljava/lang/String;)V"
@@ -304,11 +373,44 @@ public class CodeGenVisitor extends Visitor {
         outputStream.println("    return");
         outputStream.println(".end method");
         outputStream.println();
+    }
 
+    /**
+     * Visit a list node of members
+     *
+     * @param node the member list node
+     * @return null
+     */
+    public Object visit(MemberList node) {
+
+        // Get the fields and methods out of the member list
+        List<ASTNode> fields = new ArrayList<>();
+        List<ASTNode> methods = new ArrayList<>();
+        Iterator<ASTNode> it = node.getIterator();
+        while (it.hasNext()) {
+            ASTNode member = it.next();
+            if (member instanceof Field) {
+                fields.add(member);
+            } else if (member instanceof Method) {
+                methods.add(member);
+            } else {
+                throw new RuntimeException(
+                        "Idk something about member not being " +
+                                "field or method ig"
+                );
+            }
+        }
+
+        // Write generated methods
+        writeDefaultConstructor(fields);
+        writeMain();
+
+        // Write the rest of the methods
         it = methods.iterator();
         while (it.hasNext()) {
             it.next().accept(this);
         }
+
         return null;
     }
 
@@ -322,21 +424,27 @@ public class CodeGenVisitor extends Visitor {
         String typeDescriptor =
                 CodeGenHelper.convertTypeToDescriptor(node.getType());
         outputStream.print(
-                ".field protected " + node.getName() + " " + typeDescriptor
+                ".field protected " + node.getName() + " " +
+                        typeDescriptor
         );
 
-        int currentMaxStackSize = methodFrame.getMaxStackSize();
-        if (node.getInit() != null) {
-            outputStream.print(" = ");
-            node.getInit().accept(this);
-            outputStream.println();
-        } else {
-            // TODO  Default value
-            // May need to write to method buffer
-        }
-        // The init may have more than one variable
-        // so a single increments would not work
-        methodFrame.updateMaxStackSizeIfNeeded(currentMaxStackSize);
+        // TODO may all be put in the constructor
+//        int stackSizeBeforeInit = methodFrame.getMaxStackSize();
+//        if (node.getInit() != null) {
+//            outputStream.print(" = ");
+//            node.getInit().accept(this);
+//            outputStream.println();
+//        } else {
+//            // TODO Default value
+//            // May need to write to method buffer
+//        }
+//
+//        // The variables, if any, used for initialization
+//        // are no longer on the stack
+//        if (methodFrame.getStackSize() != stackSizeBeforeInit) {
+//            throw new RuntimeException("Wrong stack size");
+//        }
+
         return null;
     }
 
@@ -347,34 +455,50 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Method node) {
+        methodBuffer.reset();
         methodFrame = new MethodFrame();
-        enterScope();
-        buffer.reset();
 
-        // 1 for "this"
-        methodFrame.incrementLocalsSize();
+        enterScope();
+
+        methodFrame.addLocalVar("this");
         // Nothing on the stack at method start
 
         // Add formals to the locals
         node.getFormalList().accept(this);
 
-        outputStream.print(".method public " + node.getName() + "(");
-        String returnTypeDescriptor =
-                CodeGenHelper.convertTypeToDescriptor(node.getReturnType());
-        outputStream.println(")" + returnTypeDescriptor);
-
-        // Need to visit the statements to get the stack and locals size
+        // Need to visit the statements
+        // to get the stack and locals size
+        // The bytecode is written to the method buffer
         node.getStmtList().accept(this);
 
         // There should not be anything on the stack
-        if(methodFrame.getStackSize() != 0){
+        if (methodFrame.getStackSize() != 0) {
             throw new RuntimeException("Invalid stack");
         }
-        outputStream.println(".limit stack " + methodFrame.getMaxStackSize());
-        outputStream.println(".limit locals " + methodFrame.getMaxLocalsSize());
-        outputStream.println(".throws java/lang/CloneNotSupportedException");
-        flushMethodBuffer();
+
+        // Print the method header
+        outputStream.print(".method public " + node.getName() + "(");
+        String returnTypeDescriptor =
+                CodeGenHelper.convertTypeToDescriptor(
+                        node.getReturnType()
+                );
+        outputStream.println(")" + returnTypeDescriptor);
+        outputStream.println(
+                ".limit stack " + methodFrame.getMaxStackSize()
+        );
+        outputStream.println(
+                ".limit locals " + methodFrame.getMaxLocalsSize()
+        );
+        outputStream.println(
+                ".throws java/lang/CloneNotSupportedException"
+        );
+
+        // Print the method byte code
+        flushAndClearMethodBuffer();
+
+        // Print the end of the method
         outputStream.println(".end method");
+
         exitScope();
         return null;
     }
@@ -400,7 +524,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(Formal node) {
-        methodFrame.incrementLocalsSize();
+        methodFrame.addLocalVar(node.getName());
         return null;
     }
 
@@ -414,7 +538,9 @@ public class CodeGenVisitor extends Visitor {
         // TODO missing return is not handled?
         Iterator<ASTNode> it = node.getIterator();
         while (it.hasNext()) {
+            preLineCheck();
             it.next().accept(this);
+            postLineCheck();
         }
         return null;
     }
@@ -426,12 +552,22 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(DeclStmt node) {
+
+        // Add the var to the symbol table and stack
         String varType = node.getType();
         String varName = node.getName();
         currentClass.getVarSymbolTable().add(varName, varType);
         int localIndex = methodFrame.addLocalVar(varName);
+
+        // Init the var
         int stackSizeBeforeInit = methodFrame.getStackSize();
         node.getInit().accept(this);
+
+        // Only the final result of the init should be on the stack
+        if (methodFrame.getStackSize() != stackSizeBeforeInit + 1) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
         if (isPrimitive(varType)) {
             methodOutput.println("    istore_" + localIndex);
         } else {
@@ -440,10 +576,11 @@ public class CodeGenVisitor extends Visitor {
         methodFrame.decrementStackSize();
 
         // The variables, if any, used for initialization
-        // are no longer on the stack
-        if (methodFrame.getStackSize() > stackSizeBeforeInit) {
+        // should not be on the stack
+        if (methodFrame.getStackSize() != stackSizeBeforeInit) {
             throw new RuntimeException("Wrong stack size");
         }
+
         return null;
     }
 
@@ -454,26 +591,14 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ExprStmt node) {
-        if(postfixDecQueue.size() > 0 || postfixIncQueue.size() > 0){
-            throw new RuntimeException(
-                    "I do not think this should happen"
-            );
-        }
-
         Expr expr = node.getExpr();
         expr.accept(this);
 
-        // TODO postfix increment here?
-        while(!postfixIncQueue.isEmpty()){
-            int i = postfixIncQueue.poll();
-            methodOutput.println("    iinc " + i + " 1");
-        }
-
         // Unused return type needs to be popped
         if (expr instanceof DispatchExpr dispatchExpr) {
-            String objectType = dispatchExpr.getRefExpr().getExprType();
+            String refType = dispatchExpr.getRefExpr().getExprType();
             Method method = (Method) classTree
-                    .lookupClass(objectType)
+                    .lookupClass(refType)
                     .getMethodSymbolTable()
                     .lookup(dispatchExpr.getMethodName());
             if (!method.getReturnType().equals("void")) {
@@ -490,14 +615,15 @@ public class CodeGenVisitor extends Visitor {
 
         // TODO Unary inc and dec put stuff on the stack
         //      though javac does not always
-        if(expr instanceof UnaryIncrExpr ||
-                expr instanceof  UnaryDecrExpr
-        ){
+        if (expr instanceof UnaryIncrExpr ||
+                expr instanceof UnaryDecrExpr
+        ) {
             methodOutput.println("    pop");
             methodFrame.decrementStackSize();
         }
 
         // TODO probably more cases where the stack needs to be popped
+
         return null;
     }
 
@@ -512,20 +638,20 @@ public class CodeGenVisitor extends Visitor {
         String elseLabel = methodFrame.getNextLabel();
         String endLabel = methodFrame.getNextLabel();
 
-        // Predicate
-        node.getPredExpr().accept(this);
         // Predicate does not know the label, so does not print it
-        boolean hasElse =
-                !(node.getElseStmt() instanceof BlockStmt) ||
-                (node.getElseStmt() instanceof BlockStmt blockStmt &&
-                        blockStmt.getStmtList().getSize() != 0);
-        if(hasElse) {
+        node.getPredExpr().accept(this);
+        Stmt elseStmt = node.getElseStmt();
+        boolean elseHasBody = elseStmt instanceof BlockStmt;
+        boolean elseBodyIsEmpty = !elseHasBody ||
+                ((BlockStmt) elseStmt).getStmtList().getSize() == 0;
+        if (!elseBodyIsEmpty) {
             methodOutput.println(elseLabel);
         } else {
             methodOutput.println(endLabel);
         }
+
         // The predicate should not have left anything on the stack
-        if (methodFrame.getStackSize() > stackSizeBefore) {
+        if (methodFrame.getStackSize() != stackSizeBefore) {
             throw new RuntimeException("Wrong stack size");
         }
 
@@ -533,22 +659,25 @@ public class CodeGenVisitor extends Visitor {
         enterScope();
         node.getThenStmt().accept(this);
         exitScope();
-        if(hasElse) {
+        if (!elseBodyIsEmpty) {
             methodOutput.println("goto " + endLabel);
         }
+
         // The then block should not have left anything on the stack
-        if (methodFrame.getStackSize() > stackSizeBefore) {
+        if (methodFrame.getStackSize() != stackSizeBefore) {
             throw new RuntimeException("Wrong stack size");
         }
 
         // The else block
-        if(hasElse) {
+        if (!elseBodyIsEmpty) {
             methodOutput.println("  " + elseLabel + ":");
             enterScope();
             node.getElseStmt().accept(this);
             exitScope();
-            // The else block should not have left anything on the stack
-            if (methodFrame.getStackSize() > stackSizeBefore) {
+
+            // The else block should not have left
+            // anything on the stack
+            if (methodFrame.getStackSize() != stackSizeBefore) {
                 throw new RuntimeException("Wrong stack size");
             }
         }
@@ -575,28 +704,27 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ForStmt node) {
+        int stackSizeBefore = methodFrame.getStackSize();
         enterScope();
 
         // The init
-        int stackSizeBefore = methodFrame.getStackSize();
         Expr initExpr = node.getInitExpr();
         if (initExpr != null) {
             initExpr.accept(this);
         }
 
         // There should be nothing on the stack after the init
-        if (stackSizeBefore > methodFrame.getStackSize()) {
+        if (stackSizeBefore != methodFrame.getStackSize()) {
             throw new RuntimeException("Wrong stack size");
         }
 
-        String startLabel = methodFrame.getNextLabel();
-        String endLabel = methodFrame.getNextLabel();
-        loopEndLabel = endLabel;
-
         // Start before the predicate check
+        String startLabel = methodFrame.getNextLabel();
         methodOutput.println("  " + startLabel + ":");
 
         // The predicate
+        String endLabel = methodFrame.getNextLabel();
+        loopEndLabel = endLabel;
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
@@ -606,8 +734,8 @@ public class CodeGenVisitor extends Visitor {
             methodFrame.decrementStackSize();
         }
 
-        // There should be nothing on the stack after the check
-        if (stackSizeBefore > methodFrame.getStackSize()) {
+        // There should be nothing on the stack after the predicate
+        if (stackSizeBefore != methodFrame.getStackSize()) {
             throw new RuntimeException("Wrong stack size");
         }
 
@@ -615,8 +743,8 @@ public class CodeGenVisitor extends Visitor {
         node.getBodyStmt().accept(this);
 
         // There should be nothing on the stack
-        // after the statements run
-        if (stackSizeBefore > methodFrame.getStackSize()) {
+        // after the body's statements run
+        if (stackSizeBefore != methodFrame.getStackSize()) {
             throw new RuntimeException("Wrong stack size");
         }
 
@@ -627,17 +755,22 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // There should be nothing on the stack after the update
-        if (stackSizeBefore > methodFrame.getStackSize()) {
+        if (stackSizeBefore != methodFrame.getStackSize()) {
             throw new RuntimeException("Wrong stack size");
         }
 
         // Go back to predicate check
         methodOutput.println("    goto " + startLabel);
+
+        // End label
         methodOutput.println("  " + endLabel + ":");
 
-        if (methodFrame.getStackSize() > stackSizeBefore) {
+        // There should not be anything left on the stack
+        if (methodFrame.getStackSize() != stackSizeBefore) {
             throw new RuntimeException("Wrong stack size");
-        }        exitScope();
+        }
+
+        exitScope();
         return null;
     }
 
@@ -690,8 +823,10 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(ExprList node) {
         Iterator<ASTNode> it = node.getIterator();
         while (it.hasNext()) {
+            preLineCheck();
             it.next().accept(this);
-            // TODO postfix may need to be applied here too
+            postLineCheck();
+
         }
         return null;
     }
@@ -711,29 +846,32 @@ public class CodeGenVisitor extends Visitor {
         // The object to be messaged is on the stack
 
         // Add the args to the stack
-        node.getActualList().accept(this);
+        ExprList actuals = node.getActualList();
+        actuals.accept(this);
 
         // Invoke the method
+        String refType = refExpr.getExprType();
         String methodName = node.getMethodName();
         Method method = (Method) classTree
-                .lookupClass(refExpr.getExprType())
+                .lookupClass(refType)
                 .getMethodSymbolTable()
                 .lookup(methodName);
+
+        String qualifiedRefType =
+                CodeGenHelper.getFullyQualifiedType(refType);
+        String actualListDescriptor =
+                CodeGenHelper.convertActualListToDescriptor(actuals);
         String returnType = method.getReturnType();
+        String qualifiedReturnType =
+                CodeGenHelper.convertTypeToDescriptor(returnType);
         methodOutput.println(
                 "    invokevirtual " +
-                        CodeGenHelper.getFullyQualifiedType(
-                                refExpr.getExprType()
-                        ) + "." + methodName + "(" +
-                        CodeGenHelper.convertActualListToDescriptor(
-                                node.getActualList()
-                        ) + ")" +
-                        CodeGenHelper.convertTypeToDescriptor(
-                                returnType
-                        )
+                        qualifiedRefType + "." + methodName +
+                        "(" + actualListDescriptor + ")" +
+                        qualifiedReturnType
         );
 
-        // Actuals and messaged object should not be on the stack
+        // Actuals and messaged object are not on the stack
         int numberOfActuals = node.getActualList().getSize();
         for (int i = 0; i < numberOfActuals; i++) {
             methodFrame.decrementStackSize();
@@ -743,8 +881,9 @@ public class CodeGenVisitor extends Visitor {
         // There may be a return value on the stack
         if (returnType.equals("void")) {
             // The variables, if any, used for the dispatch
-            // are no longer on the stack
-            if (methodFrame.getStackSize() > stackSizeBeforeInit) {
+            // should not be on the stack
+            int currentStackSize = methodFrame.getStackSize();
+            if (currentStackSize != stackSizeBeforeInit) {
                 throw new RuntimeException("Wrong stack size");
             }
         } else {
@@ -752,12 +891,12 @@ public class CodeGenVisitor extends Visitor {
             methodFrame.incrementStackSize();
 
             // The variables, if any, used for the dispatch
-            // are no longer on the stack, but the return value is
-            if (methodFrame.getStackSize() > stackSizeBeforeInit + 1) {
+            // should not be on the stack, but the return value is
+            int currentStackSize = methodFrame.getStackSize();
+            if (currentStackSize != stackSizeBeforeInit + 1) {
                 throw new RuntimeException("Wrong stack size");
             }
         }
-
         return null;
     }
 
@@ -768,6 +907,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(NewExpr node) {
+
         // Create the object
         String type = node.getType();
         methodOutput.println("    new " + type);
@@ -778,7 +918,9 @@ public class CodeGenVisitor extends Visitor {
         methodFrame.incrementStackSize();
 
         // Init the object
-        methodOutput.println("    invokespecial " + type + ".<init>()V");
+        methodOutput.println(
+                "    invokespecial " + type + ".<init>()V"
+        );
         methodFrame.decrementStackSize();
         return null;
     }
@@ -795,22 +937,25 @@ public class CodeGenVisitor extends Visitor {
         // Get the index
         node.getSize().accept(this);
 
-        // The variables, if any, used for the array size
-        // are no longer on the stack
-        if (methodFrame.getStackSize() > stackSizeBeforeArrayCreation) {
+        // Only the final result of the size
+        // should have been added to the stack
+        int currentStackSize = methodFrame.getStackSize();
+        if (currentStackSize != stackSizeBeforeArrayCreation + 1) {
             throw new RuntimeException("Wrong stack size");
         }
 
         // Get the array type
-        boolean isPrimitive = isPrimitive(node.getType());
-        String type = CodeGenHelper.getFullyQualifiedType(node.getType());
+        String nodeType = node.getType();
+        boolean isPrimitive = isPrimitive(nodeType);
+        String qualifiedType =
+                CodeGenHelper.getFullyQualifiedType(node.getType());
+
         // Create the array
         if (isPrimitive) {
-            methodOutput.println("    newarray " + type);
+            methodOutput.println("    newarray " + qualifiedType);
         } else {
-            methodOutput.println("    anewarray " + type);
+            methodOutput.println("    anewarray " + qualifiedType);
         }
-        methodFrame.incrementStackSize();
         return null;
     }
 
@@ -853,9 +998,15 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(AssignExpr node) {
         int stackSizeBeforeAssign = methodFrame.getStackSize();
 
+        // The rhs
         node.getExpr().accept(this);
 
-        // Store the rhs to the variable on the lhs
+        // The rhs should have added only one thing to the stack
+        if (methodFrame.getStackSize() != stackSizeBeforeAssign + 1) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
+        // Store the rhs in the var
         String type = node.getExprType();
         if (isPrimitive(type)) {
             methodOutput.print("    istore");
@@ -868,12 +1019,13 @@ public class CodeGenVisitor extends Visitor {
         } else {
             methodOutput.println(" " + i);
         }
+        methodFrame.decrementStackSize();
 
-        // The variables used to do the assignment are no longer on the stack
+        // The variables used to do the assignment
+        // should not be on the stack
         if (stackSizeBeforeAssign < methodFrame.getStackSize()) {
             throw new RuntimeException("Wrong stack size");
         }
-
         return null;
     }
 
@@ -884,9 +1036,11 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ArrayAssignExpr node) {
-        // Load the array object
         int stackSizeBeforeAssign = methodFrame.getStackSize();
-        int array_local_index = methodFrame.getLocalIndex(node.getName());
+
+        // Load the array object
+        String nodeName = node.getName();
+        int array_local_index = methodFrame.getLocalIndex(nodeName);
         if (array_local_index > 0 && array_local_index < 4) {
             methodOutput.println("    aload_" + array_local_index);
         } else {
@@ -897,15 +1051,28 @@ public class CodeGenVisitor extends Visitor {
         // Load the index
         node.getIndex().accept(this);
 
+        // The index should only be one thing on the stack
+        if (methodFrame.getStackSize() != stackSizeBeforeAssign + 2) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
         // Load the init
         node.getExpr().accept(this);
 
+        // The init should only be one thing on the stack
+        if (methodFrame.getStackSize() != stackSizeBeforeAssign + 3) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
         // Do the assignment
         methodOutput.println("    iastore");
+        methodFrame.decrementStackSize();
+        methodFrame.decrementStackSize();
+        methodFrame.decrementStackSize();
 
         // The variables, if any, used for the assignment
         // are no longer on the stack
-        if (methodFrame.getStackSize() > stackSizeBeforeAssign) {
+        if (methodFrame.getStackSize() != stackSizeBeforeAssign) {
             throw new RuntimeException("Wrong stack size");
         }
         return null;
@@ -918,6 +1085,22 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     private Object visitBinaryEqOrNeExpr(BinaryCompExpr node) {
+        int stackSizeBefore = methodFrame.getStackSize();
+
+        node.getLeftExpr().accept(this);
+
+        // The lhs should only add a single thing to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
+        node.getRightExpr().accept(this);
+
+        // The rhs should only add a single thing to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 2) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
         switch (node.getOpName()) {
             case "==":
                 methodOutput.print("    if_icmpeq ");
@@ -927,6 +1110,13 @@ public class CodeGenVisitor extends Visitor {
                 break;
             default:
                 throw new RuntimeException("Invalid operation");
+        }
+        // It is the caller's responsibility to add the label
+        methodFrame.decrementStackSize();
+
+        // Only the result should be left on the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+            throw new RuntimeException("Wrong stack size");
         }
         return null;
     }
@@ -958,8 +1148,22 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     private Object visitBinaryCompExpr(BinaryCompExpr node) {
+        int stackSizeBefore = methodFrame.getStackSize();
+
         node.getLeftExpr().accept(this);
+
+        // The lhs should only add a single thing to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
         node.getRightExpr().accept(this);
+
+        // The rhs should only add a single thing to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 2) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
         switch (node.getOpName()) {
             case ">":
                 methodOutput.print("    if_icmple ");
@@ -981,6 +1185,10 @@ public class CodeGenVisitor extends Visitor {
         methodFrame.decrementStackSize();
         methodFrame.decrementStackSize();
 
+        // Nothing should be left on the stack
+        if (methodFrame.getStackSize() != stackSizeBefore) {
+            throw new RuntimeException("Wrong stack size");
+        }
         return null;
     }
 
@@ -991,11 +1199,8 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryCompLtExpr node) {
-        int stackSizeAtStart = methodFrame.getStackSize();
         visitBinaryCompExpr(node);
-        if (stackSizeAtStart > methodFrame.getStackSize()) {
-            throw new RuntimeException("Bad stack");
-        }        return null;
+        return null;
     }
 
     /**
@@ -1006,11 +1211,8 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryCompLeqExpr node) {
-        int stackSizeAtStart = methodFrame.getStackSize();
         visitBinaryCompExpr(node);
-        if (stackSizeAtStart > methodFrame.getStackSize()) {
-            throw new RuntimeException("Bad stack");
-        }        return null;
+        return null;
     }
 
     /**
@@ -1020,11 +1222,8 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryCompGtExpr node) {
-        int stackSizeAtStart = methodFrame.getStackSize();
         visitBinaryCompExpr(node);
-        if (stackSizeAtStart > methodFrame.getStackSize()) {
-            throw new RuntimeException("Bad stack");
-        }        return null;
+        return null;
     }
 
     /**
@@ -1036,10 +1235,59 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryCompGeqExpr node) {
-        int stackSizeAtStart = methodFrame.getStackSize();
         visitBinaryCompExpr(node);
-        if (stackSizeAtStart > methodFrame.getStackSize()) {
-            throw new RuntimeException("Bad stack");
+        return null;
+    }
+
+    /**
+     * Visits a binary arithmetic expression,
+     *
+     * @param node The expr.
+     * @return null
+     */
+    private Object visitBinaryArithExpr(BinaryArithExpr node) {
+        int stackSizeBefore = methodFrame.getStackSize();
+
+        node.getLeftExpr().accept(this);
+
+        // The lhs should only add a single thing to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
+        node.getRightExpr().accept(this);
+
+        // The rhs should only add a single thing to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 2) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
+        switch (node.getOpName()) {
+            case "+":
+                methodOutput.println("    iadd");
+                break;
+            case "-":
+                methodOutput.println("    isub");
+                break;
+            case "*":
+                methodOutput.println("    imul");
+                break;
+            case "/":
+                methodOutput.println("    idiv");
+                break;
+            case "%":
+                methodOutput.println("    irem");
+                break;
+            default:
+                throw new RuntimeException("Invalid operation");
+        }
+
+        // It is the caller's responsibility to add the label
+        methodFrame.decrementStackSize();
+
+        // Only the result should be left on the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+            throw new RuntimeException("Wrong stack size");
         }
         return null;
     }
@@ -1051,9 +1299,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryArithPlusExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        methodOutput.println("    iadd");
+        visitBinaryArithExpr(node);
         return null;
     }
 
@@ -1064,9 +1310,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryArithMinusExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        methodOutput.println("    isub");
+        visitBinaryArithExpr(node);
         return null;
     }
 
@@ -1077,9 +1321,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryArithTimesExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        methodOutput.println("    imul");
+        visitBinaryArithExpr(node);
         return null;
     }
 
@@ -1090,9 +1332,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryArithDivideExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        methodOutput.println("    idiv");
+        visitBinaryArithExpr(node);
         return null;
     }
 
@@ -1103,9 +1343,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryArithModulusExpr node) {
-        node.getLeftExpr().accept(this);
-        node.getRightExpr().accept(this);
-        methodOutput.println("    irem");
+        visitBinaryArithExpr(node);
         return null;
     }
 
@@ -1146,6 +1384,8 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(UnaryNegExpr node) {
+        int stackSizeBefore = methodFrame.getStackSize();
+
         Expr expr = node.getExpr();
         if (expr instanceof ConstIntExpr constIntExpr) {
             int i = constIntExpr.getIntConstant();
@@ -1155,11 +1395,29 @@ public class CodeGenVisitor extends Visitor {
             } else {
                 expr.accept(this);
             }
+
+            // The expression should only leave the thing
+            // to be negated added to the stack
+            if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+                throw new RuntimeException("Wrong stack size");
+            }
         } else {
             expr.accept(this);
+
+            // The expression should only leave the thing
+            // to be negated added to the stack
+            if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+                throw new RuntimeException("Wrong stack size");
+            }
+
             methodOutput.println("    iconst_m1");
             methodOutput.println("    ixor");
-            methodFrame.incrementStackSize();
+        }
+
+        // The negated expression should be
+        // the only thing added to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+            throw new RuntimeException("Wrong stack size");
         }
         return null;
     }
@@ -1181,6 +1439,8 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visitUnaryIncrOrDecrExpr(UnaryExpr node) {
+        int stackSizeBefore = methodFrame.getStackSize();
+
         Expr expr = node.getExpr();
         if (node.isPostfix()) {
             switch (node.getOpName()) {
@@ -1190,7 +1450,7 @@ public class CodeGenVisitor extends Visitor {
                                 .getLocalIndex(varExpr.getName());
                         postfixIncQueue.add(i);
                         // TODO ++i in javac does not emit a load
-                        if(i > 3){
+                        if (i > 3) {
                             methodOutput.println("iload " + i);
                         } else {
                             methodOutput.println("iload_" + i);
@@ -1204,9 +1464,9 @@ public class CodeGenVisitor extends Visitor {
                     if (expr instanceof VarExpr varExpr) {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
-                       postfixDecQueue.add(i);
+                        postfixDecQueue.add(i);
                         // TODO --i in javac does not emit a load
-                        if(i > 3){
+                        if (i > 3) {
                             methodOutput.println("iload " + i);
                         } else {
                             methodOutput.println("iload_" + i);
@@ -1219,7 +1479,7 @@ public class CodeGenVisitor extends Visitor {
                 default:
                     throw new RuntimeException("Invalid op name");
             }
-        } else {
+        } else { // prefix
             switch (node.getOpName()) {
                 case "++":
                     if (expr instanceof VarExpr varExpr) {
@@ -1255,6 +1515,12 @@ public class CodeGenVisitor extends Visitor {
                     throw new RuntimeException("Invalid op name");
             }
         }
+
+        // The incremented or decremented expression should be
+        // the only thing added to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+            throw new RuntimeException("Wrong stack size");
+        }
         return null;
     }
 
@@ -1285,12 +1551,13 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(VarExpr node) {
+        int stackSizeBefore = methodFrame.getStackSize();
+
         if (node.getExprType().equals("null")) {
-            methodFrame.incrementStackSize();
             methodOutput.println("    aconst_null");
+            methodFrame.incrementStackSize();
         } else {
             int i = methodFrame.getLocalIndex(node.getName());
-            methodFrame.incrementStackSize();
             if (isPrimitive(node.getExprType())) {
                 methodOutput.print("    iload");
             } else {
@@ -1301,6 +1568,12 @@ public class CodeGenVisitor extends Visitor {
             } else {
                 methodOutput.println(" " + i);
             }
+            methodFrame.incrementStackSize();
+        }
+
+        // The var should be the only thing added to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+            throw new RuntimeException("Wrong stack size");
         }
         return null;
     }
@@ -1312,9 +1585,11 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ArrayExpr node) {
+        int stackSizeBefore = methodFrame.getStackSize();
+
         // Load the array object
-        int stackSizeBeforeArrayAccess = methodFrame.getStackSize();
-        int array_local_index = methodFrame.getLocalIndex(node.getName());
+        int array_local_index =
+                methodFrame.getLocalIndex(node.getName());
         if (array_local_index > 0 && array_local_index < 4) {
             methodOutput.println("    aload_" + array_local_index);
         } else {
@@ -1325,12 +1600,18 @@ public class CodeGenVisitor extends Visitor {
         // Load the index
         node.getIndex().accept(this);
 
+        // Only the array and the index
+        // should have been added to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 2) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
         // Get the value out of the array
         methodOutput.println("    iaload");
+        methodFrame.decrementStackSize();
 
-        // The variables, if any, used for the array access
-        // are no longer on the stack
-        if (methodFrame.getStackSize() > stackSizeBeforeArrayAccess) {
+        // Only the array element should have been left on the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
             throw new RuntimeException("Wrong stack size");
         }
         return null;
@@ -1344,7 +1625,6 @@ public class CodeGenVisitor extends Visitor {
      */
     public Object visit(ConstIntExpr node) {
         int i = node.getIntConstant();
-        methodFrame.incrementStackSize();
         if (i >= 0 && i <= 5) {
             methodOutput.println("    iconst_" + i);
         } else if (i >= -128 && i <= 127) {
@@ -1354,6 +1634,7 @@ public class CodeGenVisitor extends Visitor {
         } else {
             methodOutput.println("    ldc " + i);
         }
+        methodFrame.incrementStackSize();
         return null;
     }
 
