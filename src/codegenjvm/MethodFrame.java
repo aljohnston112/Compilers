@@ -10,6 +10,7 @@ public class MethodFrame {
     private int localsSize = 0;
     private final HashMap<String, Integer> localVarMap = new HashMap<>();
     private int currentLocalIndex = 0;
+    private int currentLabelNumber = 0;
 
     public int getMaxLocalsSize() {
         return maxLocalsSize;
@@ -57,6 +58,10 @@ public class MethodFrame {
 
     public int getLocalIndex(String varName) {
         return localVarMap.get(varName);
+    }
+
+    public String getNextLabel(){
+        return "L" + ++currentLabelNumber;
     }
 
 }
