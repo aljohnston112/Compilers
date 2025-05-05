@@ -615,8 +615,9 @@ public class CodeGenVisitor extends Visitor {
 
         // TODO Unary inc and dec put stuff on the stack
         //      though javac does not always
-        if (expr instanceof UnaryIncrExpr ||
-                expr instanceof UnaryDecrExpr
+        if ((expr instanceof UnaryIncrExpr ||
+                expr instanceof UnaryDecrExpr) &&
+                !((UnaryExpr) expr).isPostfix()
         ) {
             methodOutput.println("    pop");
             methodFrame.decrementStackSize();
@@ -1449,13 +1450,15 @@ public class CodeGenVisitor extends Visitor {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
                         postfixIncQueue.add(i);
-                        // TODO ++i in javac does not emit a load
-                        if (i > 3) {
-                            methodOutput.println("iload " + i);
-                        } else {
-                            methodOutput.println("iload_" + i);
-                        }
-                        methodFrame.incrementStackSize();
+                        // TODO i++ in javac does not emit a load
+                        //      these will probably be needed
+                        //      for when it is part of an expression
+//                        if (i > 3) {
+//                            methodOutput.println("iload " + i);
+//                        } else {
+//                            methodOutput.println("iload_" + i);
+//                        }
+//                        methodFrame.incrementStackSize();
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1465,13 +1468,15 @@ public class CodeGenVisitor extends Visitor {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
                         postfixDecQueue.add(i);
-                        // TODO --i in javac does not emit a load
-                        if (i > 3) {
-                            methodOutput.println("iload " + i);
-                        } else {
-                            methodOutput.println("iload_" + i);
-                        }
-                        methodFrame.incrementStackSize();
+                        // TODO i-- in javac does not emit a load
+                        //      these will probably be needed
+                        //      for when it is part of an expression
+//                        if (i > 3) {
+//                            methodOutput.println("iload " + i);
+//                        } else {
+//                            methodOutput.println("iload_" + i);
+//                        }
+//                        methodFrame.incrementStackSize();
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1487,9 +1492,9 @@ public class CodeGenVisitor extends Visitor {
                                 .getLocalIndex(varExpr.getName());
                         methodOutput.println("    iinc " + i + " 1");
                         if (i > 3) {
-                            methodOutput.println("iload " + i);
+                            methodOutput.println("    iload " + i);
                         } else {
-                            methodOutput.println("iload_" + i);
+                            methodOutput.println("    iload_" + i);
                         }
                         methodFrame.incrementStackSize();
                     } else {
@@ -1516,10 +1521,18 @@ public class CodeGenVisitor extends Visitor {
             }
         }
 
-        // The incremented or decremented expression should be
-        // the only thing added to the stack
-        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
-            throw new RuntimeException("Wrong stack size");
+        if(!node.isPostfix()) {
+            // The incremented or decremented expression should be
+            // the only thing added to the stack
+            if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+                throw new RuntimeException("Wrong stack size");
+            }
+        } else {
+            // The incremented or decremented expression should not
+            // have been added to the stack
+            if (methodFrame.getStackSize() != stackSizeBefore) {
+                throw new RuntimeException("Wrong stack size");
+            }
         }
         return null;
     }
