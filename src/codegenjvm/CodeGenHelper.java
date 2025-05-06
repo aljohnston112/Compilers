@@ -26,6 +26,7 @@ public class CodeGenHelper {
                 String description = "";
                 if(type.contains("[]")){
                     description += "[";
+                    type = type.substring(0, type.length() - 2);
                 }
                 description += "L";
                 description += getFullyQualifiedType(type);

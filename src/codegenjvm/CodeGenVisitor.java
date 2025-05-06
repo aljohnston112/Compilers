@@ -258,7 +258,9 @@ public class CodeGenVisitor extends Visitor {
 
         // TODO Unary inc and dec put stuff on the stack
         //      though javac does not always
-        if ((expr instanceof UnaryIncrExpr || expr instanceof UnaryDecrExpr)) {
+        if ((expr instanceof UnaryIncrExpr ||
+                expr instanceof UnaryDecrExpr)
+        ) {
             methodOutput.println("    pop");
             methodFrame.decrementStackSize();
         }
@@ -342,15 +344,18 @@ public class CodeGenVisitor extends Visitor {
         methodFrame = new MethodFrame();
         methodFrame.addLocalVar("this");
 
-        // For the aload_0 below
-        // Put here to avoid using the method buffer
-        methodFrame.incrementStackSize();
 
         // The code for the initialization of fields
         // is written to the method buffer
         for (ASTNode field : fields) {
             field.accept(this);
         }
+
+        // For the aload_0 below
+        // Put here to avoid using the method buffer
+        // After the fields since the fields are
+        // initialized after the <init> call
+        methodFrame.incrementStackSize();
 
         // Write the method header to the .j file
         // After fields since they may need stack space
@@ -454,27 +459,39 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(Field node) {
         String typeDescriptor =
                 CodeGenHelper.convertTypeToDescriptor(node.getType());
+        String nodeName = node.getName();
         outputStream.println(
-                ".field protected " + node.getName() + " " +
+                ".field protected " + nodeName + " " +
                         typeDescriptor
         );
 
-        // TODO may all be put in the constructor
-//        int stackSizeBeforeInit = methodFrame.getMaxStackSize();
-//        if (node.getInit() != null) {
-//            outputStream.print(" = ");
-//            node.getInit().accept(this);
-//            outputStream.println();
-//        } else {
-//            // TODO Default value
-//            // May need to write to method buffer
-//        }
-//
-//        // The variables, if any, used for initialization
-//        // are no longer on the stack
-//        if (methodFrame.getStackSize() != stackSizeBeforeInit) {
-//            throw new RuntimeException("Wrong stack size");
-//        }
+        int stackSizeBeforeInit = methodFrame.getStackSize();
+        if (node.getInit() != null) {
+            methodOutput.println("    aload_0");
+            methodFrame.incrementStackSize();
+
+            node.getInit().accept(this);
+
+            String qualifiedClassName =
+                    CodeGenHelper.getFullyQualifiedType(
+                            currentClass.getName()
+                    );
+            methodOutput.println(
+                    "    putfield " + qualifiedClassName + "/" +
+                            nodeName + " " + typeDescriptor
+            );
+            methodFrame.decrementStackSize();
+            methodFrame.decrementStackSize();
+        } else {
+            // TODO Default value
+            // Need to write to method buffer
+        }
+
+        // The variables, if any, used for initialization
+        // are no longer on the stack
+        if (methodFrame.getStackSize() != stackSizeBeforeInit) {
+            throw new RuntimeException("Wrong stack size");
+        }
 
         return null;
     }
@@ -575,7 +592,7 @@ public class CodeGenVisitor extends Visitor {
             next.accept(this);
             postLineCheck(next);
         }
-        if(!methodHasReturn){
+        if (!methodHasReturn) {
             methodOutput.println("    return");
         }
         return null;
@@ -693,7 +710,7 @@ public class CodeGenVisitor extends Visitor {
         return null;
     }
 
-     /**
+    /**
      * Visit a while statement node
      *
      * @param node the while statement node
@@ -705,7 +722,9 @@ public class CodeGenVisitor extends Visitor {
 
         // Start before the predicate check
         String startLabel = methodFrame.getNextLabel();
-        methodOutput.println("  " + startLabel + ": ; start of while loop");
+        methodOutput.println(
+                "  " + startLabel + ": ; start of while loop"
+        );
 
         // The predicate
         String endLabel = methodFrame.getNextLabel();
@@ -732,7 +751,9 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // Go back to predicate check
-        methodOutput.println("    goto " + startLabel + " ; bottom of loop " );
+        methodOutput.println(
+                "    goto " + startLabel + " ; bottom of loop "
+        );
 
         // End label
         methodOutput.println("  " + endLabel + ":");
@@ -744,8 +765,9 @@ public class CodeGenVisitor extends Visitor {
 
         exitScope();
         return null;
-    
+
     }
+
     /**
      * Visit a for statement node
      *
@@ -770,7 +792,9 @@ public class CodeGenVisitor extends Visitor {
 
         // Start before the predicate check
         String startLabel = methodFrame.getNextLabel();
-        methodOutput.println("  " + startLabel + ": ; start of for loop");
+        methodOutput.println(
+                "  " + startLabel + ": ; start of for loop"
+        );
 
         // The predicate
         String endLabel = methodFrame.getNextLabel();
@@ -778,7 +802,8 @@ public class CodeGenVisitor extends Visitor {
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
-            // This label is part of the conditional output by the predicate
+            // This label is part of the conditional
+            // output by the predicate
             methodOutput.println(endLabel + " ; loop condition");
             postLineCheck(predExpr);
         }
@@ -810,7 +835,9 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // Go back to predicate check
-        methodOutput.println("    goto " + startLabel + " ; end of for loop");
+        methodOutput.println(
+                "    goto " + startLabel + " ; end of for loop"
+        );
 
         // End label
         methodOutput.println("  " + endLabel + ":");
@@ -1018,10 +1045,13 @@ public class CodeGenVisitor extends Visitor {
         node.getExpr().accept(this);
 
         if (methodFrame.getStackSize() != stackSizeBefore + 1) {
-            throw new RuntimeException("Wrong stack size before instanceof");
+            throw new RuntimeException(
+                    "Wrong stack size before instanceof"
+            );
         }
 
-        String type = CodeGenHelper.getFullyQualifiedType(node.getType());
+        String type =
+                CodeGenHelper.getFullyQualifiedType(node.getType());
         methodOutput.println("    instanceof " + type);
         return null;
 
@@ -1042,7 +1072,9 @@ public class CodeGenVisitor extends Visitor {
                 // TODO Not sure if upcast check is needed
                 !node.getUpCast()
         ) {
-            methodOutput.println("    checkcast " + nodeType);
+            String typeDescriptor =
+                    CodeGenHelper.convertTypeToDescriptor(nodeType);
+            methodOutput.println("    checkcast " + typeDescriptor);
         }
         return null;
     }
@@ -1123,7 +1155,7 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // Do the assignment
-        if(isPrimitive(node.getExprType())) {
+        if (isPrimitive(node.getExprType())) {
             methodOutput.println("    iastore");
         } else {
             methodOutput.println("    aastore");
@@ -1667,7 +1699,11 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // Get the value out of the array
-        methodOutput.println("    iaload");
+        if (isPrimitive(node.getExprType())) {
+            methodOutput.println("    iaload");
+        } else {
+            methodOutput.println("    aaload");
+        }
         methodFrame.decrementStackSize();
 
         // Only the array element should have been left on the stack
