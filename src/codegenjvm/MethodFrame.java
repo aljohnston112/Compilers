@@ -1,6 +1,11 @@
 package codegenjvm;
 
+import util.SymbolTable;
+
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * A method frame containing data for the JVM.
@@ -122,4 +127,22 @@ public class MethodFrame {
         return "L" + ++currentLabelNumber;
     }
 
+    public void removeLocals(SymbolTable varTable) {
+        // Sort from highest index to lowest
+        List<Map.Entry<String, Integer>> entries =
+                new ArrayList<>(localVarMap.entrySet());
+        entries.sort(
+                (a, b) -> Integer.compare(b.getValue(), a.getValue())
+        );
+        for (Map.Entry<String, Integer> entry : entries) {
+            String var = entry.getKey();
+            if(varTable.peek(var) != null){
+                localVarMap.remove(var);
+                currentLocalIndex--;
+                localsSize--;
+            } else {
+                break;
+            }
+        }
+    }
 }

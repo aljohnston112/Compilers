@@ -6,6 +6,7 @@ import java.io.*;
 import java.util.*;
 
 import util.ClassTreeNode;
+import util.SymbolTable;
 import visitor.Visitor;
 
 /**
@@ -35,14 +36,13 @@ public class CodeGenVisitor extends Visitor {
     private MethodFrame methodFrame;
 
     // Needed so postfix expressions can be executed after their line
-    private final Queue<Integer> postfixIncQueue = new LinkedList<>();
-    private final Queue<Integer> postfixDecQueue = new LinkedList<>();
+    private final Queue<String> postfixQueue = new LinkedList<>();
 
     private boolean methodHasReturn = false;
 
     // Needed for the break statement
-    // TODO nested loop will required a queue
-    private String loopEndLabel;
+    private final Queue<String> loopEndQueue = new LinkedList<>();
+
 
     /**
      * Initializes this code generator visitor
@@ -182,7 +182,9 @@ public class CodeGenVisitor extends Visitor {
      */
     protected void exitScope(ClassTreeNode node) {
         // TODO remove any local vars from the method frame
-        node.getVarSymbolTable().exitScope();
+        SymbolTable varTable = node.getVarSymbolTable();
+        methodFrame.removeLocals(varTable);
+        varTable.exitScope();
         node.getMethodSymbolTable().exitScope();
     }
 
@@ -227,9 +229,7 @@ public class CodeGenVisitor extends Visitor {
     }
 
     private void preLineCheck() {
-        if (!postfixDecQueue.isEmpty() ||
-                !postfixIncQueue.isEmpty()
-        ) {
+        if (!postfixQueue.isEmpty()) {
             throw new RuntimeException(
                     "I do not think this should happen"
             );
@@ -267,9 +267,8 @@ public class CodeGenVisitor extends Visitor {
 
         // TODO probably more cases where the stack needs to be popped
 
-        while (!postfixIncQueue.isEmpty()) {
-            int i = postfixIncQueue.poll();
-            methodOutput.println("    iinc " + i + " 1");
+        while (!postfixQueue.isEmpty()) {
+            methodOutput.println(postfixQueue.poll());
         }
 
     }
@@ -527,6 +526,11 @@ public class CodeGenVisitor extends Visitor {
 
         // Print the method header
         outputStream.print(".method public " + node.getName() + "(");
+        outputStream.print(
+                CodeGenHelper.convertFormalListToDescriptor(
+                        node.getFormalList()
+                )
+        );
         String returnTypeDescriptor =
                 CodeGenHelper.convertTypeToDescriptor(
                         node.getReturnType()
@@ -620,17 +624,7 @@ public class CodeGenVisitor extends Visitor {
             throw new RuntimeException("Wrong stack size");
         }
 
-        if (isPrimitive(varType)) {
-            methodOutput.print("    istore");
-        } else {
-            methodOutput.print("    astore");
-        }
-        int i = methodFrame.getLocalIndex(node.getName());
-        if (i < 4) {
-            methodOutput.println("_" + i);
-        } else {
-            methodOutput.println(" " + i);
-        }
+        emitStore(varType, varName);
         methodFrame.decrementStackSize();
 
         // The variables, if any, used for initialization
@@ -640,6 +634,34 @@ public class CodeGenVisitor extends Visitor {
         }
 
         return null;
+    }
+
+    private void emitLoad(String varType, String varName) {
+        if (isPrimitive(varType)) {
+            methodOutput.print("    iload");
+        } else {
+            methodOutput.print("    aload");
+        }
+        int i = methodFrame.getLocalIndex(varName);
+        if (i < 4) {
+            methodOutput.println("_" + i);
+        } else {
+            methodOutput.println(" " + i);
+        }
+    }
+
+    private void emitStore(String varType, String varName) {
+        if (isPrimitive(varType)) {
+            methodOutput.print("    istore");
+        } else {
+            methodOutput.print("    astore");
+        }
+        int i = methodFrame.getLocalIndex(varName);
+        if (i < 4) {
+            methodOutput.println("_" + i);
+        } else {
+            methodOutput.println(" " + i);
+        }
     }
 
     /**
@@ -733,7 +755,7 @@ public class CodeGenVisitor extends Visitor {
 
         // The predicate
         String endLabel = methodFrame.getNextLabel();
-        loopEndLabel = endLabel;
+        loopEndQueue.add(endLabel);
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
@@ -803,7 +825,7 @@ public class CodeGenVisitor extends Visitor {
 
         // The predicate
         String endLabel = methodFrame.getNextLabel();
-        loopEndLabel = endLabel;
+        loopEndQueue.add(endLabel);
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
@@ -863,7 +885,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BreakStmt node) {
-        methodOutput.println("    goto " + loopEndLabel);
+        methodOutput.println("    goto " + loopEndQueue.poll());
         return null;
     }
 
@@ -1099,19 +1121,10 @@ public class CodeGenVisitor extends Visitor {
         rhs.accept(this);
 
         if (rhs instanceof AssignExpr) {
-            if (isPrimitive(rhs.getExprType())) {
-                methodOutput.print("    iload");
-            } else {
-                methodOutput.print("    aload");
-            }
-            int i = methodFrame.getLocalIndex(
-                    ((AssignExpr) rhs).getName()
+            emitLoad(
+                    ((AssignExpr) rhs).getName(),
+                    rhs.getExprType()
             );
-            if (i < 4) {
-                methodOutput.println("_" + i);
-            } else {
-                methodOutput.println(" " + i);
-            }
             methodFrame.incrementStackSize();
         }
 
@@ -1122,17 +1135,7 @@ public class CodeGenVisitor extends Visitor {
 
         // Store the rhs in the var
         String type = node.getExprType();
-        if (isPrimitive(type)) {
-            methodOutput.print("    istore");
-        } else {
-            methodOutput.print("    astore");
-        }
-        int i = methodFrame.getLocalIndex(node.getName());
-        if (i < 4) {
-            methodOutput.println("_" + i);
-        } else {
-            methodOutput.println(" " + i);
-        }
+        emitStore(type, node.getName());
         methodFrame.decrementStackSize();
 
         // The variables used to do the assignment
@@ -1154,12 +1157,10 @@ public class CodeGenVisitor extends Visitor {
 
         // Load the array object
         String nodeName = node.getName();
-        int array_local_index = methodFrame.getLocalIndex(nodeName);
-        if (array_local_index > 0 && array_local_index < 4) {
-            methodOutput.println("    aload_" + array_local_index);
-        } else {
-            methodOutput.println("    aload " + array_local_index);
-        }
+        emitLoad(
+                node.getExprType() + "[]",
+                nodeName
+        );
         methodFrame.incrementStackSize();
 
         // Load the index
@@ -1566,13 +1567,40 @@ public class CodeGenVisitor extends Visitor {
                     if (expr instanceof VarExpr varExpr) {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
-                        postfixIncQueue.add(i);
-                        if (i > 3) {
-                            methodOutput.println("iload " + i);
-                        } else {
-                            methodOutput.println("iload_" + i);
-                        }
+                        postfixQueue.add("    iinc " + i + " 1");
+                    } else if (expr instanceof ArrayExpr arrayExpr) {
+                        String bufferBefore = methodBuffer.toString();
+                        methodBuffer.reset();
+                        int stackSizeBeforeArray =
+                                methodFrame.getStackSize();
+                        emitLoad(
+                                arrayExpr.getExprType() + "[]",
+                                arrayExpr.getName()
+                        );
                         methodFrame.incrementStackSize();
+
+                        arrayExpr.getIndex().accept(this);
+                        arrayExpr.accept(this);
+
+                        methodOutput.println("    iconst_1");
+                        methodFrame.incrementStackSize();
+                        methodOutput.println("    iadd");
+                        methodFrame.decrementStackSize();
+                        methodOutput.println("    iastore");
+                        methodFrame.decrementStackSize();
+                        methodFrame.decrementStackSize();
+                        methodFrame.decrementStackSize();
+
+                        if (methodFrame.getStackSize() >
+                                stackSizeBeforeArray
+                        ) {
+                            throw new RuntimeException("Bad stack");
+                        }
+
+                        String bufferAfter = methodBuffer.toString();
+                        methodBuffer.reset();
+                        methodOutput.print(bufferBefore);
+                        postfixQueue.add(bufferAfter);
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1581,13 +1609,40 @@ public class CodeGenVisitor extends Visitor {
                     if (expr instanceof VarExpr varExpr) {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
-                        postfixDecQueue.add(i);
-                        if (i > 3) {
-                            methodOutput.println("iload " + i);
-                        } else {
-                            methodOutput.println("iload_" + i);
-                        }
+                        postfixQueue.add("    iinc " + i + " -1");
+                    } else if (expr instanceof ArrayExpr arrayExpr) {
+                        String bufferBefore = methodBuffer.toString();
+                        methodBuffer.reset();
+                        int stackSizeBeforeArray =
+                                methodFrame.getStackSize();
+                        emitLoad(
+                                arrayExpr.getExprType() + "[]",
+                                arrayExpr.getName()
+                        );
                         methodFrame.incrementStackSize();
+
+                        arrayExpr.getIndex().accept(this);
+                        arrayExpr.accept(this);
+
+                        methodOutput.println("    iconst_1");
+                        methodFrame.incrementStackSize();
+                        methodOutput.println("    isub");
+                        methodFrame.decrementStackSize();
+                        methodOutput.println("    iastore");
+                        methodFrame.decrementStackSize();
+                        methodFrame.decrementStackSize();
+                        methodFrame.decrementStackSize();
+
+                        if (methodFrame.getStackSize() >
+                                stackSizeBeforeArray
+                        ) {
+                            throw new RuntimeException("Bad stack");
+                        }
+
+                        String bufferAfter = methodBuffer.toString();
+                        methodBuffer.reset();
+                        methodOutput.print(bufferBefore);
+                        postfixQueue.add(bufferAfter);
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1602,12 +1657,32 @@ public class CodeGenVisitor extends Visitor {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
                         methodOutput.println("    iinc " + i + " 1");
-                        if (i > 3) {
-                            methodOutput.println("    iload " + i);
-                        } else {
-                            methodOutput.println("    iload_" + i);
-                        }
+                    } else if (expr instanceof ArrayExpr arrayExpr) {
+                        int stackSizeBeforeArray =
+                                methodFrame.getStackSize();
+                        emitLoad(
+                                arrayExpr.getExprType() + "[]",
+                                arrayExpr.getName()
+                        );
                         methodFrame.incrementStackSize();
+
+                        arrayExpr.getIndex().accept(this);
+                        arrayExpr.accept(this);
+
+                        methodOutput.println("    iconst_1");
+                        methodFrame.incrementStackSize();
+                        methodOutput.println("    add");
+                        methodFrame.decrementStackSize();
+                        methodOutput.println("    iastore");
+                        methodFrame.decrementStackSize();
+                        methodFrame.decrementStackSize();
+                        methodFrame.decrementStackSize();
+
+                        if (methodFrame.getStackSize() >
+                                stackSizeBeforeArray
+                        ) {
+                            throw new RuntimeException("Bad stack");
+                        }
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1617,12 +1692,32 @@ public class CodeGenVisitor extends Visitor {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
                         methodOutput.println("    iinc " + i + " -1");
-                        if (i > 3) {
-                            methodOutput.println("iload " + i);
-                        } else {
-                            methodOutput.println("iload_" + i);
-                        }
+                    } else if (expr instanceof ArrayExpr arrayExpr) {
+                        int stackSizeBeforeArray =
+                                methodFrame.getStackSize();
+                        emitLoad(
+                                arrayExpr.getExprType() + "[]",
+                                arrayExpr.getName()
+                        );
                         methodFrame.incrementStackSize();
+
+                        arrayExpr.getIndex().accept(this);
+                        arrayExpr.accept(this);
+
+                        methodOutput.println("    iconst_1");
+                        methodFrame.incrementStackSize();
+                        methodOutput.println("    isub");
+                        methodFrame.decrementStackSize();
+                        methodOutput.println("    iastore");
+                        methodFrame.decrementStackSize();
+                        methodFrame.decrementStackSize();
+                        methodFrame.decrementStackSize();
+
+                        if (methodFrame.getStackSize() >
+                                stackSizeBeforeArray
+                        ) {
+                            throw new RuntimeException("Bad stack");
+                        }
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1630,6 +1725,16 @@ public class CodeGenVisitor extends Visitor {
                 default:
                     throw new RuntimeException("Invalid op name");
             }
+        }
+
+        if (expr instanceof VarExpr varExpr) {
+            varExpr.accept(this);
+//            emitLoad(varExpr.getExprType(), varExpr.getName());
+//            methodFrame.incrementStackSize();
+        } else if (expr instanceof ArrayExpr arrayExpr) {
+            arrayExpr.accept(this);
+        } else {
+            throw new RuntimeException("Unimplemented");
         }
 
         // The incremented or decremented expression should be
@@ -1673,17 +1778,7 @@ public class CodeGenVisitor extends Visitor {
             methodOutput.println("    aconst_null");
             methodFrame.incrementStackSize();
         } else {
-            int i = methodFrame.getLocalIndex(node.getName());
-            if (isPrimitive(node.getExprType())) {
-                methodOutput.print("    iload");
-            } else {
-                methodOutput.print("    aload");
-            }
-            if (i > 0 && i < 4) {
-                methodOutput.println("_" + i);
-            } else {
-                methodOutput.println(" " + i);
-            }
+            emitLoad(node.getExprType(), node.getName());
             methodFrame.incrementStackSize();
         }
 
@@ -1704,13 +1799,10 @@ public class CodeGenVisitor extends Visitor {
         int stackSizeBefore = methodFrame.getStackSize();
 
         // Load the array object
-        int array_local_index =
-                methodFrame.getLocalIndex(node.getName());
-        if (array_local_index > 0 && array_local_index < 4) {
-            methodOutput.println("    aload_" + array_local_index);
-        } else {
-            methodOutput.println("    aload " + array_local_index);
-        }
+        emitLoad(
+                node.getExprType() + "[]",
+                node.getName()
+        );
         methodFrame.incrementStackSize();
 
         // Load the index
