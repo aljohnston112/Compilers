@@ -17,7 +17,17 @@ build_and_run:
 	ant $(BTM_FILE) && \
 	java -jar $(basename $(BTM_FILE)).jar
 
-run_tester: Tester.class
+CLASSPATH := "."
+run_tester: TestUtil.class Tester.class
 	java Tester $(word 2,$(ARGS))
-Tester.class: Tester.java
-	javac Tester.java
+Tester.class: TestUtil.java Tester.java
+	javac -cp $(CLASSPATH) Tester.java
+
+iterate: TestUtil.class Tester2.class
+	java Tester2 $(word 2,$(ARGS))
+Tester2.class: TestUtil.java Tester2.java
+	javac -cp $(CLASSPATH) Tester2.java
+
+
+TestUtil.class: TestUtil.java
+	javac -cp $(CLASSPATH) TestUtil.java

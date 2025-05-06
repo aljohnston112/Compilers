@@ -234,11 +234,40 @@ public class CodeGenVisitor extends Visitor {
         }
     }
 
-    private void postLineCheck() {
+    private void postLineCheck(ASTNode expr) {
         while (!postfixIncQueue.isEmpty()) {
             int i = postfixIncQueue.poll();
             methodOutput.println("    iinc " + i + " 1");
         }
+
+        // Unused return type needs to be popped
+        if (expr instanceof DispatchExpr dispatchExpr) {
+            String refType = dispatchExpr.getRefExpr().getExprType();
+            Method method = (Method) classTree
+                    .lookupClass(refType)
+                    .getMethodSymbolTable()
+                    .lookup(dispatchExpr.getMethodName());
+            if (!method.getReturnType().equals("void")) {
+                methodOutput.println("    pop");
+                methodFrame.decrementStackSize();
+            }
+        }
+
+        // TODO Unused cast expressions need to be popped?
+        if (expr instanceof CastExpr) {
+            methodOutput.println("    pop");
+            methodFrame.decrementStackSize();
+        }
+
+        // TODO Unary inc and dec put stuff on the stack
+        //      though javac does not always
+        if ((expr instanceof UnaryIncrExpr || expr instanceof UnaryDecrExpr)) {
+            methodOutput.println("    pop");
+            methodFrame.decrementStackSize();
+        }
+
+        // TODO probably more cases where the stack needs to be popped
+
     }
 
     /**
@@ -539,8 +568,9 @@ public class CodeGenVisitor extends Visitor {
         Iterator<ASTNode> it = node.getIterator();
         while (it.hasNext()) {
             preLineCheck();
-            it.next().accept(this);
-            postLineCheck();
+            ASTNode next = it.next();
+            next.accept(this);
+            postLineCheck(next);
         }
         return null;
     }
@@ -593,38 +623,7 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(ExprStmt node) {
         Expr expr = node.getExpr();
         expr.accept(this);
-
-        // Unused return type needs to be popped
-        if (expr instanceof DispatchExpr dispatchExpr) {
-            String refType = dispatchExpr.getRefExpr().getExprType();
-            Method method = (Method) classTree
-                    .lookupClass(refType)
-                    .getMethodSymbolTable()
-                    .lookup(dispatchExpr.getMethodName());
-            if (!method.getReturnType().equals("void")) {
-                methodOutput.println("    pop");
-                methodFrame.decrementStackSize();
-            }
-        }
-
-        // TODO Unused cast expressions need to be popped?
-        if (expr instanceof CastExpr) {
-            methodOutput.println("    pop");
-            methodFrame.decrementStackSize();
-        }
-
-        // TODO Unary inc and dec put stuff on the stack
-        //      though javac does not always
-        if ((expr instanceof UnaryIncrExpr ||
-                expr instanceof UnaryDecrExpr) &&
-                !((UnaryExpr) expr).isPostfix()
-        ) {
-            methodOutput.println("    pop");
-            methodFrame.decrementStackSize();
-        }
-
-        // TODO probably more cases where the stack needs to be popped
-
+        postLineCheck(expr);
         return null;
     }
 
@@ -713,6 +712,7 @@ public class CodeGenVisitor extends Visitor {
         if (initExpr != null) {
             initExpr.accept(this);
         }
+        postLineCheck(initExpr);
 
         // There should be nothing on the stack after the init
         if (stackSizeBefore != methodFrame.getStackSize()) {
@@ -729,10 +729,8 @@ public class CodeGenVisitor extends Visitor {
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
-            // There will be a 0 or 1 on the stack
-            // after the predicate bytecode
-            methodOutput.println("    ifeq " + endLabel);
-            methodFrame.decrementStackSize();
+            methodOutput.println(endLabel);
+            postLineCheck(predExpr);
         }
 
         // There should be nothing on the stack after the predicate
@@ -753,6 +751,7 @@ public class CodeGenVisitor extends Visitor {
         Expr updateExpr = node.getUpdateExpr();
         if (updateExpr != null) {
             updateExpr.accept(this);
+            postLineCheck(updateExpr);
         }
 
         // There should be nothing on the stack after the update
@@ -825,9 +824,9 @@ public class CodeGenVisitor extends Visitor {
         Iterator<ASTNode> it = node.getIterator();
         while (it.hasNext()) {
             preLineCheck();
-            it.next().accept(this);
-            postLineCheck();
-
+            ASTNode next = it.next();
+            next.accept(this);
+            postLineCheck(next);
         }
         return null;
     }
@@ -1450,15 +1449,12 @@ public class CodeGenVisitor extends Visitor {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
                         postfixIncQueue.add(i);
-                        // TODO i++ in javac does not emit a load
-                        //      these will probably be needed
-                        //      for when it is part of an expression
-//                        if (i > 3) {
-//                            methodOutput.println("iload " + i);
-//                        } else {
-//                            methodOutput.println("iload_" + i);
-//                        }
-//                        methodFrame.incrementStackSize();
+                        if (i > 3) {
+                            methodOutput.println("iload " + i);
+                        } else {
+                            methodOutput.println("iload_" + i);
+                        }
+                        methodFrame.incrementStackSize();
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1468,15 +1464,12 @@ public class CodeGenVisitor extends Visitor {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
                         postfixDecQueue.add(i);
-                        // TODO i-- in javac does not emit a load
-                        //      these will probably be needed
-                        //      for when it is part of an expression
-//                        if (i > 3) {
-//                            methodOutput.println("iload " + i);
-//                        } else {
-//                            methodOutput.println("iload_" + i);
-//                        }
-//                        methodFrame.incrementStackSize();
+                        if (i > 3) {
+                            methodOutput.println("iload " + i);
+                        } else {
+                            methodOutput.println("iload_" + i);
+                        }
+                        methodFrame.incrementStackSize();
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1521,18 +1514,10 @@ public class CodeGenVisitor extends Visitor {
             }
         }
 
-        if(!node.isPostfix()) {
-            // The incremented or decremented expression should be
-            // the only thing added to the stack
-            if (methodFrame.getStackSize() != stackSizeBefore + 1) {
-                throw new RuntimeException("Wrong stack size");
-            }
-        } else {
-            // The incremented or decremented expression should not
-            // have been added to the stack
-            if (methodFrame.getStackSize() != stackSizeBefore) {
-                throw new RuntimeException("Wrong stack size");
-            }
+        // The incremented or decremented expression should be
+        // the only thing added to the stack
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+            throw new RuntimeException("Wrong stack size");
         }
         return null;
     }
