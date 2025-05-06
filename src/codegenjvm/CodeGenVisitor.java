@@ -1095,7 +1095,25 @@ public class CodeGenVisitor extends Visitor {
         int stackSizeBeforeAssign = methodFrame.getStackSize();
 
         // The rhs
-        node.getExpr().accept(this);
+        Expr rhs = node.getExpr();
+        rhs.accept(this);
+
+        if (rhs instanceof AssignExpr) {
+            if (isPrimitive(rhs.getExprType())) {
+                methodOutput.print("    iload");
+            } else {
+                methodOutput.print("    aload");
+            }
+            int i = methodFrame.getLocalIndex(
+                    ((AssignExpr) rhs).getName()
+            );
+            if (i < 4) {
+                methodOutput.println("_" + i);
+            } else {
+                methodOutput.println(" " + i);
+            }
+            methodFrame.incrementStackSize();
+        }
 
         // The rhs should have added only one thing to the stack
         if (methodFrame.getStackSize() != stackSizeBeforeAssign + 1) {
