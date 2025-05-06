@@ -38,6 +38,8 @@ public class TestUtil {
             return input.replace("IOReadError", "io-read-error");
         } else if (input.startsWith("IOWriteError")) {
             return input.replace("IOWriteError", "io-write-error");
+        } else if(input.equals("IO")) {
+            return "io";
         }
 
         StringBuilder result = new StringBuilder();

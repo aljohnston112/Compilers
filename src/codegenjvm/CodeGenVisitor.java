@@ -544,6 +544,9 @@ public class CodeGenVisitor extends Visitor {
 
         // Print the method byte code
         flushAndClearMethodBuffer();
+        if (!methodHasReturn) {
+            outputStream.println("    return");
+        }
 
         // Print the end of the method
         outputStream.println(".end method");
@@ -584,16 +587,12 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(StmtList node) {
-        // TODO missing return is not handled?
         Iterator<ASTNode> it = node.getIterator();
         while (it.hasNext()) {
             preLineCheck();
             ASTNode next = it.next();
             next.accept(this);
             postLineCheck(next);
-        }
-        if (!methodHasReturn) {
-            methodOutput.println("    return");
         }
         return null;
     }
@@ -622,9 +621,15 @@ public class CodeGenVisitor extends Visitor {
         }
 
         if (isPrimitive(varType)) {
-            methodOutput.println("    istore_" + localIndex);
+            methodOutput.print("    istore");
         } else {
-            methodOutput.println("    astore_" + localIndex);
+            methodOutput.print("    astore");
+        }
+        int i = methodFrame.getLocalIndex(node.getName());
+        if (i < 4) {
+            methodOutput.println("_" + i);
+        } else {
+            methodOutput.println(" " + i);
         }
         methodFrame.decrementStackSize();
 
@@ -882,6 +887,7 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ReturnStmt node) {
+        methodHasReturn = true;
         Expr expr = node.getExpr();
         if (expr == null) {
             methodOutput.println("    return");
