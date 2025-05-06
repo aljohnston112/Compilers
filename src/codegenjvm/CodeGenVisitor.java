@@ -38,6 +38,8 @@ public class CodeGenVisitor extends Visitor {
     private final Queue<Integer> postfixIncQueue = new LinkedList<>();
     private final Queue<Integer> postfixDecQueue = new LinkedList<>();
 
+    private boolean methodHasReturn = false;
+
     // Needed for the break statement
     // TODO nested loop will required a queue
     private String loopEndLabel;
@@ -235,11 +237,6 @@ public class CodeGenVisitor extends Visitor {
     }
 
     private void postLineCheck(ASTNode expr) {
-        while (!postfixIncQueue.isEmpty()) {
-            int i = postfixIncQueue.poll();
-            methodOutput.println("    iinc " + i + " 1");
-        }
-
         // Unused return type needs to be popped
         if (expr instanceof DispatchExpr dispatchExpr) {
             String refType = dispatchExpr.getRefExpr().getExprType();
@@ -267,6 +264,11 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // TODO probably more cases where the stack needs to be popped
+
+        while (!postfixIncQueue.isEmpty()) {
+            int i = postfixIncQueue.poll();
+            methodOutput.println("    iinc " + i + " 1");
+        }
 
     }
 
@@ -452,7 +454,7 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(Field node) {
         String typeDescriptor =
                 CodeGenHelper.convertTypeToDescriptor(node.getType());
-        outputStream.print(
+        outputStream.println(
                 ".field protected " + node.getName() + " " +
                         typeDescriptor
         );
@@ -486,6 +488,7 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(Method node) {
         methodBuffer.reset();
         methodFrame = new MethodFrame();
+        methodHasReturn = false;
 
         enterScope();
 
@@ -571,6 +574,9 @@ public class CodeGenVisitor extends Visitor {
             ASTNode next = it.next();
             next.accept(this);
             postLineCheck(next);
+        }
+        if(!methodHasReturn){
+            methodOutput.println("    return");
         }
         return null;
     }
@@ -773,7 +779,7 @@ public class CodeGenVisitor extends Visitor {
         if (predExpr != null) {
             predExpr.accept(this);
             // This label is part of the conditional output by the predicate
-            methodOutput.println(endLabel + "; loop condition");
+            methodOutput.println(endLabel + " ; loop condition");
             postLineCheck(predExpr);
         }
 
@@ -1117,7 +1123,11 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // Do the assignment
-        methodOutput.println("    iastore");
+        if(isPrimitive(node.getExprType())) {
+            methodOutput.println("    iastore");
+        } else {
+            methodOutput.println("    aastore");
+        }
         methodFrame.decrementStackSize();
         methodFrame.decrementStackSize();
         methodFrame.decrementStackSize();
