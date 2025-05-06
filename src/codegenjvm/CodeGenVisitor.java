@@ -823,10 +823,8 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(ExprList node) {
         Iterator<ASTNode> it = node.getIterator();
         while (it.hasNext()) {
-            preLineCheck();
             ASTNode next = it.next();
             next.accept(this);
-            postLineCheck(next);
         }
         return null;
     }
@@ -872,7 +870,7 @@ public class CodeGenVisitor extends Visitor {
         );
 
         // Actuals and messaged object are not on the stack
-        int numberOfActuals = node.getActualList().getSize();
+        int numberOfActuals = actuals.getSize();
         for (int i = 0; i < numberOfActuals; i++) {
             methodFrame.decrementStackSize();
         }
