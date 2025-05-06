@@ -687,16 +687,59 @@ public class CodeGenVisitor extends Visitor {
         return null;
     }
 
-    /**
+     /**
      * Visit a while statement node
      *
      * @param node the while statement node
      * @return null
      */
     public Object visit(WhileStmt node) {
-        return null;
-    }
+        int stackSizeBefore = methodFrame.getStackSize();
+        enterScope();
 
+        // Start before the predicate check
+        String startLabel = methodFrame.getNextLabel();
+        methodOutput.println("  " + startLabel + ": ; start of while loop");
+
+        // The predicate
+        String endLabel = methodFrame.getNextLabel();
+        loopEndLabel = endLabel;
+        Expr predExpr = node.getPredExpr();
+        if (predExpr != null) {
+            predExpr.accept(this);
+            methodOutput.println(endLabel + " ; loop condition");
+            postLineCheck(predExpr);
+        }
+
+        // There should be nothing on the stack after the predicate
+        if (stackSizeBefore != methodFrame.getStackSize()) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
+        // The body
+        node.getBodyStmt().accept(this);
+
+        // There should be nothing on the stack
+        // after the body's statements run
+        if (stackSizeBefore != methodFrame.getStackSize()) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
+        // Go back to predicate check
+        methodOutput.println("    goto " + startLabel + " ; bottom of loop " );
+
+        // End label
+        methodOutput.println("  " + endLabel + ":");
+
+        // There should not be anything left on the stack
+        if (methodFrame.getStackSize() != stackSizeBefore) {
+            throw new RuntimeException("Wrong stack size");
+        }
+
+        exitScope();
+        return null;
+    
+    }
     /**
      * Visit a for statement node
      *
@@ -721,7 +764,7 @@ public class CodeGenVisitor extends Visitor {
 
         // Start before the predicate check
         String startLabel = methodFrame.getNextLabel();
-        methodOutput.println("  " + startLabel + ":");
+        methodOutput.println("  " + startLabel + ": ; start of for loop");
 
         // The predicate
         String endLabel = methodFrame.getNextLabel();
@@ -729,7 +772,7 @@ public class CodeGenVisitor extends Visitor {
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
-            methodOutput.println(endLabel);
+            methodOutput.println(endLabel + ": ; loop condition");
             postLineCheck(predExpr);
         }
 
@@ -760,7 +803,7 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // Go back to predicate check
-        methodOutput.println("    goto " + startLabel);
+        methodOutput.println("    goto " + startLabel + ": ; end of for loop");
 
         // End label
         methodOutput.println("  " + endLabel + ":");
@@ -964,7 +1007,17 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(InstanceofExpr node) {
+        int stackSizeBefore = methodFrame.getStackSize();
+        node.getExpr().accept(this);
+
+        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+            throw new RuntimeException("Wrong stack size before instanceof");
+        }
+
+        String type = CodeGenHelper.getFullyQualifiedType(node.getType());
+        methodOutput.println("    instanceof " + type);
         return null;
+
     }
 
     /**
