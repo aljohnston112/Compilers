@@ -772,7 +772,8 @@ public class CodeGenVisitor extends Visitor {
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
-            methodOutput.println(endLabel + ": ; loop condition");
+            // This label is part of the conditional output by the predicate
+            methodOutput.println(endLabel + "; loop condition");
             postLineCheck(predExpr);
         }
 
@@ -803,7 +804,7 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // Go back to predicate check
-        methodOutput.println("    goto " + startLabel + ": ; end of for loop");
+        methodOutput.println("    goto " + startLabel + " ; end of for loop");
 
         // End label
         methodOutput.println("  " + endLabel + ":");
