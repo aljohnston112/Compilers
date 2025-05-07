@@ -476,7 +476,7 @@ public class CodeGenVisitor extends Visitor {
                             currentClass.getName()
                     );
             methodOutput.println(
-                    "    putfield " + qualifiedClassName + "/" +
+                    "    putfield " + qualifiedClassName + "." +
                             nodeName + " " + typeDescriptor
             );
             methodFrame.decrementStackSize();
@@ -943,7 +943,7 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(DispatchExpr node) {
         int stackSizeBeforeInit = methodFrame.getStackSize();
 
-        // TODO ref might be super or this
+        // TODO ref might this; not sure if that matters
         Expr refExpr = node.getRefExpr();
         refExpr.accept(this);
         // The object to be messaged is on the stack
@@ -967,12 +967,23 @@ public class CodeGenVisitor extends Visitor {
         String returnType = method.getReturnType();
         String qualifiedReturnType =
                 CodeGenHelper.convertTypeToDescriptor(returnType);
-        methodOutput.println(
-                "    invokevirtual " +
-                        qualifiedRefType + "." + methodName +
-                        "(" + actualListDescriptor + ")" +
-                        qualifiedReturnType
-        );
+        if (refExpr instanceof VarExpr varExpr &&
+                varExpr.getName().equals("super")
+        ) {
+            methodOutput.println(
+                    "    invokespecial " +
+                            qualifiedRefType + "." + methodName +
+                            "(" + actualListDescriptor + ")" +
+                            qualifiedReturnType
+            );
+        } else {
+            methodOutput.println(
+                    "    invokevirtual " +
+                            qualifiedRefType + "." + methodName +
+                            "(" + actualListDescriptor + ")" +
+                            qualifiedReturnType
+            );
+        }
 
         // Actuals and messaged object are not on the stack
         int numberOfActuals = actuals.getSize();
@@ -1116,6 +1127,13 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(AssignExpr node) {
         int stackSizeBeforeAssign = methodFrame.getStackSize();
 
+        boolean fromThis = node.getRefName().equals("this");
+        boolean fromSuper = node.getRefName().equals("super");
+        if (fromThis || fromSuper) {
+            emitLoad(currentClass.getName(), "this");
+            methodFrame.incrementStackSize();
+        }
+
         // The rhs
         Expr rhs = node.getExpr();
         rhs.accept(this);
@@ -1129,14 +1147,33 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // The rhs should have added only one thing to the stack
-        if (methodFrame.getStackSize() != stackSizeBeforeAssign + 1) {
-            throw new RuntimeException("Wrong stack size");
+        if (fromThis || fromSuper) {
+            if (methodFrame.getStackSize() != stackSizeBeforeAssign + 2) {
+                throw new RuntimeException("Wrong stack size");
+            }
+        } else {
+            if (methodFrame.getStackSize() != stackSizeBeforeAssign + 1) {
+                throw new RuntimeException("Wrong stack size");
+            }
         }
 
         // Store the rhs in the var
-        String type = node.getExprType();
-        emitStore(type, node.getName());
-        methodFrame.decrementStackSize();
+        if (fromThis | fromSuper) {
+            String qualifiedClassName =
+                    CodeGenHelper.getFullyQualifiedType(currentClass.getName());
+            String typeDescriptor =
+                    CodeGenHelper.convertTypeToDescriptor(node.getExprType());
+            methodOutput.println(
+                    "    putfield " + qualifiedClassName + "." +
+                            node.getName() + " " + typeDescriptor
+            ); // TODO descriptor?
+            methodFrame.decrementStackSize();
+            methodFrame.decrementStackSize();
+        } else {
+            String type = node.getExprType();
+            emitStore(type, node.getName());
+            methodFrame.decrementStackSize();
+        }
 
         // The variables used to do the assignment
         // should not be on the stack
@@ -1774,12 +1811,31 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(VarExpr node) {
         int stackSizeBefore = methodFrame.getStackSize();
 
+        String varName = node.getName();
         if (node.getExprType().equals("null")) {
             methodOutput.println("    aconst_null");
             methodFrame.incrementStackSize();
-        } else {
-            emitLoad(node.getExprType(), node.getName());
+        } else if (methodFrame.containsVar(varName)) {
+            emitLoad(node.getExprType(), varName);
             methodFrame.incrementStackSize();
+        } else if (currentClass.getVarSymbolTable().lookup(varName) != null) {
+            String className = currentClass.getName();
+            emitLoad(className, "this");
+            methodFrame.incrementStackSize();
+            String qualifiedClassName =
+                    CodeGenHelper.getFullyQualifiedType(className);
+            String typeDescriptor =
+                    CodeGenHelper.convertTypeToDescriptor(node.getExprType());
+            methodOutput.println(
+                    "getfield " + qualifiedClassName + "." +
+                            node.getName() + " " + typeDescriptor
+            );
+        } else if (varName.equals("super")) {
+            String className = currentClass.getParent().getName();
+            emitLoad(className, "this");
+            methodFrame.incrementStackSize();
+        } else {
+            throw new RuntimeException("Unimplemented");
         }
 
         // The var should be the only thing added to the stack

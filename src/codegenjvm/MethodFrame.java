@@ -145,4 +145,9 @@ public class MethodFrame {
             }
         }
     }
+
+    public boolean containsVar(String varName) {
+        return localVarMap.containsKey(varName);
+    }
+
 }
