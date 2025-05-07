@@ -941,13 +941,35 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ReturnStmt node) {
+        int stackSizeBefore = methodFrame.getStackSize();
         methodHasReturn = true;
         Expr expr = node.getExpr();
+
         if (expr == null) {
             methodOutput.println("    return");
         } else {
-            throw new RuntimeException("Unimplemented");
+            expr.accept(this);
+
+            // There should only be the thing
+            // to be returned on the stack
+            if(stackSizeBefore + 1 != methodFrame.getStackSize()){
+                throw new RuntimeException("Bad stack");
+            }
+
+            if(isPrimitive(expr.getExprType())){
+                methodOutput.println("    ireturn");
+                methodFrame.decrementStackSize();
+            } else {
+                methodOutput.println("    areturn");
+                methodFrame.decrementStackSize();
+            }
         }
+
+        // Nothing should have got added to the stack
+        if(stackSizeBefore != methodFrame.getStackSize()){
+            throw new RuntimeException("Bad stack");
+        }
+
         return null;
     }
 
@@ -1144,7 +1166,7 @@ public class CodeGenVisitor extends Visitor {
                 !node.getUpCast()
         ) {
             String typeDescriptor =
-                    CodeGenHelper.convertTypeToDescriptor(nodeType);
+                    CodeGenHelper.getFullyQualifiedType(nodeType);
             methodOutput.println("    checkcast " + typeDescriptor);
         }
         return null;
