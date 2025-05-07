@@ -1169,8 +1169,8 @@ public class CodeGenVisitor extends Visitor {
 
         if (rhs instanceof AssignExpr) {
             emitLoad(
-                    ((AssignExpr) rhs).getName(),
-                    rhs.getExprType()
+                    rhs.getExprType(),
+                    ((AssignExpr) rhs).getName()
             );
             methodFrame.incrementStackSize();
         }
