@@ -16,13 +16,20 @@ public class TestUtil {
             throws IOException {
         Process process = new ProcessBuilder(command).start();
         try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(process.getInputStream()))
+                new InputStreamReader(process.getInputStream()));
+             BufferedReader errorReader = new BufferedReader(
+                     new InputStreamReader(process.getErrorStream()))
         ) {
             StringBuilder output = new StringBuilder();
             String line;
             while ((line = reader.readLine()) != null) {
                 output.append(line).append("\n");
             }
+
+            while ((line = errorReader.readLine()) != null) {
+                output.append("ERROR: ").append(line).append("\n");
+            }
+
             return output.toString();
         }
     }
@@ -38,7 +45,7 @@ public class TestUtil {
             return input.replace("IOReadError", "io-read-error");
         } else if (input.startsWith("IOWriteError")) {
             return input.replace("IOWriteError", "io-write-error");
-        } else if(input.equals("IO")) {
+        } else if (input.equals("IO")) {
             return "io";
         }
 

@@ -17,37 +17,49 @@ public class Tester {
         String[] command2 = {
                 "javac",
                 "--class-path",
-                "../lib",
+                "../lib:.",
                 "-g",
                 current_file + ".java"
         };
         TestUtil.runCommand(command2);
 
-        String[] command3 = {"javap", "-v", "-l", "-c", "-s", "Main"};
-        String o1 = TestUtil.captureCommandOutput(command3);
+
+        File folder = new File(".");
+        File[] classFiles = folder.listFiles(
+                (dir, name) -> name.endsWith(".class")
+        );
 
         targetName += ".jar";
-        String[] command4 = {
-                "javap",
-                "-v",
-                "-l",
-                "-c",
-                "-s",
-                "-classpath",
-                targetName,
-                "Main"
-        };
-        String o2 = TestUtil.captureCommandOutput(command4);
+        for (File file : classFiles) {
+            String fileName = file.getName();
+            String name = fileName.substring(0, fileName.length() - 6);
+            String[] command3 = {"javap", "-v", "-l", "-c", "-s", "-classpath", "../lib:.", name};
+            String o1 = TestUtil.captureCommandOutput(command3);
 
-        Path file1 = Files.createTempFile("diff1", ".txt");
-        Path file2 = Files.createTempFile("diff2", ".txt");
-        Files.write(file1, o1.getBytes());
-        Files.write(file2, o2.getBytes());
-        String[] command5 = {"diff", file1.toString(), file2.toString()};
-        TestUtil.runCommand(command5);
+            String[] command4 = {
+                    "javap",
+                    "-v",
+                    "-l",
+                    "-c",
+                    "-s",
+                    "-classpath",
+                    targetName,
+                    name
+            };
+            String o2 = TestUtil.captureCommandOutput(command4);
 
-        Files.delete(file1);
-        Files.delete(file2);
+            Path file1 = Files.createTempFile("diff1", ".txt");
+            Path file2 = Files.createTempFile("diff2", ".txt");
+            try {
+                Files.write(file1, o1.getBytes());
+                Files.write(file2, o2.getBytes());
+                String[] command5 = {"diff", file1.toString(), file2.toString()};
+                TestUtil.runCommand(command5);
+            } finally {
+                Files.deleteIfExists(file1);
+                Files.deleteIfExists(file2);
+            }
+        }
     }
 
 }
