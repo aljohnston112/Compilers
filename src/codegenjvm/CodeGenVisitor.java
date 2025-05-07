@@ -36,7 +36,7 @@ public class CodeGenVisitor extends Visitor {
     private MethodFrame methodFrame;
 
     // Needed so postfix expressions can be executed after their line
-    private final Queue<String> postfixQueue = new LinkedList<>();
+    private final Queue<String> postLineQueue = new LinkedList<>();
 
     private boolean methodHasReturn = false;
 
@@ -228,17 +228,30 @@ public class CodeGenVisitor extends Visitor {
         methodBuffer.reset();
     }
 
+    /**
+     * Makes sure that the post-line queue is empty.
+     *
+     * @throws RuntimeException if the queue is not empty.
+     */
     private void preLineCheck() {
-        if (!postfixQueue.isEmpty()) {
+        if (!postLineQueue.isEmpty()) {
             throw new RuntimeException(
                     "I do not think this should happen"
             );
         }
     }
 
-    private void postLineCheck(ASTNode expr) {
+    /**
+     * Runs and executes stuff that should be done
+     * after a line of code is complete such as
+     * adding the bytecode in the post-line queue to the method buffer
+     * and popping unused stuff on the queue.
+     *
+     * @param line The line this method runs after.
+     */
+    private void postLineCheck(ASTNode line) {
         // Unused return type needs to be popped
-        if (expr instanceof DispatchExpr dispatchExpr) {
+        if (line instanceof DispatchExpr dispatchExpr) {
             String refType = dispatchExpr.getRefExpr().getExprType();
             Method method = (Method) classTree
                     .lookupClass(refType)
@@ -251,15 +264,15 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // TODO Unused cast expressions need to be popped?
-        if (expr instanceof CastExpr) {
+        if (line instanceof CastExpr) {
             methodOutput.println("    pop");
             methodFrame.decrementStackSize();
         }
 
         // TODO Unary inc and dec put stuff on the stack
         //      though javac does not always
-        if ((expr instanceof UnaryIncrExpr ||
-                expr instanceof UnaryDecrExpr)
+        if ((line instanceof UnaryIncrExpr ||
+                line instanceof UnaryDecrExpr)
         ) {
             methodOutput.println("    pop");
             methodFrame.decrementStackSize();
@@ -267,11 +280,52 @@ public class CodeGenVisitor extends Visitor {
 
         // TODO probably more cases where the stack needs to be popped
 
-        while (!postfixQueue.isEmpty()) {
-            methodOutput.println(postfixQueue.poll());
+        while (!postLineQueue.isEmpty()) {
+            methodOutput.println(postLineQueue.poll());
         }
 
     }
+
+    /**
+     * Emits a load instruction to the method buffer.
+     *
+     * @param varType The type of the var being loaded.
+     * @param varName The name of the var being loaded.
+     */
+    private void emitLoad(String varType, String varName) {
+        if (isPrimitive(varType)) {
+            methodOutput.print("    iload");
+        } else {
+            methodOutput.print("    aload");
+        }
+        int i = methodFrame.getLocalIndex(varName);
+        if (i < 4) {
+            methodOutput.println("_" + i);
+        } else {
+            methodOutput.println(" " + i);
+        }
+    }
+
+    /**
+     * Emits a store instruction to the method buffer.
+     *
+     * @param varType The type of the var being loaded.
+     * @param varName The name of the var being loaded.
+     */
+    private void emitStore(String varType, String varName) {
+        if (isPrimitive(varType)) {
+            methodOutput.print("    istore");
+        } else {
+            methodOutput.print("    astore");
+        }
+        int i = methodFrame.getLocalIndex(varName);
+        if (i < 4) {
+            methodOutput.println("_" + i);
+        } else {
+            methodOutput.println(" " + i);
+        }
+    }
+
 
     /**
      * Visit a program node
@@ -636,34 +690,6 @@ public class CodeGenVisitor extends Visitor {
         return null;
     }
 
-    private void emitLoad(String varType, String varName) {
-        if (isPrimitive(varType)) {
-            methodOutput.print("    iload");
-        } else {
-            methodOutput.print("    aload");
-        }
-        int i = methodFrame.getLocalIndex(varName);
-        if (i < 4) {
-            methodOutput.println("_" + i);
-        } else {
-            methodOutput.println(" " + i);
-        }
-    }
-
-    private void emitStore(String varType, String varName) {
-        if (isPrimitive(varType)) {
-            methodOutput.print("    istore");
-        } else {
-            methodOutput.print("    astore");
-        }
-        int i = methodFrame.getLocalIndex(varName);
-        if (i < 4) {
-            methodOutput.println("_" + i);
-        } else {
-            methodOutput.println(" " + i);
-        }
-    }
-
     /**
      * Visit an expression statement node
      *
@@ -943,7 +969,7 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(DispatchExpr node) {
         int stackSizeBeforeInit = methodFrame.getStackSize();
 
-        // TODO ref might this; not sure if that matters
+        // TODO ref might this; not sure if "this" matters
         Expr refExpr = node.getRefExpr();
         refExpr.accept(this);
         // The object to be messaged is on the stack
@@ -1127,10 +1153,13 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(AssignExpr node) {
         int stackSizeBeforeAssign = methodFrame.getStackSize();
 
-        boolean fromThis = node.getRefName().equals("this");
-        boolean fromSuper = node.getRefName().equals("super");
+        String refName = node.getRefName();
+        boolean hasRef = refName != null;
+        boolean fromThis = hasRef && refName.equals("this");
+        boolean fromSuper = hasRef && refName.equals("super");
+        String currentClassName = currentClass.getName();
         if (fromThis || fromSuper) {
-            emitLoad(currentClass.getName(), "this");
+            emitLoad(currentClassName, "this");
             methodFrame.incrementStackSize();
         }
 
@@ -1146,32 +1175,38 @@ public class CodeGenVisitor extends Visitor {
             methodFrame.incrementStackSize();
         }
 
-        // The rhs should have added only one thing to the stack
+        int currentStackSize = methodFrame.getStackSize();
         if (fromThis || fromSuper) {
-            if (methodFrame.getStackSize() != stackSizeBeforeAssign + 2) {
+            // The rhs should have added only one thing to the stack
+            // after the ref to this or super was pushed
+            if (currentStackSize != stackSizeBeforeAssign + 2) {
                 throw new RuntimeException("Wrong stack size");
             }
         } else {
-            if (methodFrame.getStackSize() != stackSizeBeforeAssign + 1) {
+            // The rhs should have added only one thing to the stack
+            if (currentStackSize != stackSizeBeforeAssign + 1) {
                 throw new RuntimeException("Wrong stack size");
             }
         }
 
         // Store the rhs in the var
+        String type = node.getExprType();
+        String name = node.getName();
         if (fromThis | fromSuper) {
             String qualifiedClassName =
-                    CodeGenHelper.getFullyQualifiedType(currentClass.getName());
+                    CodeGenHelper.getFullyQualifiedType(
+                            currentClassName
+                    );
             String typeDescriptor =
-                    CodeGenHelper.convertTypeToDescriptor(node.getExprType());
+                    CodeGenHelper.convertTypeToDescriptor(type);
             methodOutput.println(
                     "    putfield " + qualifiedClassName + "." +
-                            node.getName() + " " + typeDescriptor
-            ); // TODO descriptor?
+                            name + " " + typeDescriptor
+            );
             methodFrame.decrementStackSize();
             methodFrame.decrementStackSize();
         } else {
-            String type = node.getExprType();
-            emitStore(type, node.getName());
+            emitStore(type, name);
             methodFrame.decrementStackSize();
         }
 
@@ -1589,6 +1624,83 @@ public class CodeGenVisitor extends Visitor {
     }
 
     /**
+     * Emits the byte code for a prefix inc or dec
+     * for an array element to the method buffer.
+     *
+     * @param arrayExpr The array element expression.
+     * @param isInc     true if an inc should be emitted,
+     *                  else false for a dec.
+     */
+    private void prefixIncOrDecArrayElement(
+            ArrayExpr arrayExpr,
+            boolean isInc
+    ) {
+        int stackSizeBeforeArray = methodFrame.getStackSize();
+
+        // Load array ref
+        emitLoad(
+                arrayExpr.getExprType() + "[]",
+                arrayExpr.getName()
+        );
+        methodFrame.incrementStackSize();
+
+        // Index
+        arrayExpr.getIndex().accept(this);
+
+        // Array element
+        arrayExpr.accept(this);
+
+        // Add/sub one to/from array element
+        methodOutput.println("    iconst_1");
+        methodFrame.incrementStackSize();
+        if (isInc) {
+            methodOutput.println("    iadd");
+        } else {
+            methodOutput.println("    isub");
+        }
+        methodFrame.decrementStackSize();
+
+        // Store the result
+        methodOutput.println("    iastore");
+        methodFrame.decrementStackSize();
+        methodFrame.decrementStackSize();
+        methodFrame.decrementStackSize();
+
+        if (methodFrame.getStackSize() >
+                stackSizeBeforeArray
+        ) {
+            throw new RuntimeException("Bad stack");
+        }
+    }
+
+    /**
+     * Emits the byte code for a prefix inc or dec
+     * for an array element to the post-line queue.
+     *
+     * @param arrayExpr The array element expression.
+     * @param isInc     true if an inc should be emitted,
+     *                  else false for a dec.
+     */
+    private void postfixIncOrDecArrayElement(
+            ArrayExpr arrayExpr,
+            boolean isInc
+    ) {
+        // Save the current method buffer since
+        // the inc/dec will be written to it
+        String bufferBefore = methodBuffer.toString();
+        methodBuffer.reset();
+        prefixIncOrDecArrayElement(arrayExpr, isInc);
+
+        // Save the inc/dec to the postfix queue
+        String bufferAfter = methodBuffer.toString();
+        postLineQueue.add(bufferAfter);
+
+        // Set the method buffer back to what it was
+        methodBuffer.reset();
+        methodOutput.print(bufferBefore);
+    }
+
+    /**
      * Visit a unary increment or decrement expression node
      *
      * @param node the unary increment expression node
@@ -1596,7 +1708,6 @@ public class CodeGenVisitor extends Visitor {
      */
     public Object visitUnaryIncrOrDecrExpr(UnaryExpr node) {
         int stackSizeBefore = methodFrame.getStackSize();
-
         Expr expr = node.getExpr();
         if (node.isPostfix()) {
             switch (node.getOpName()) {
@@ -1604,40 +1715,12 @@ public class CodeGenVisitor extends Visitor {
                     if (expr instanceof VarExpr varExpr) {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
-                        postfixQueue.add("    iinc " + i + " 1");
+                        postLineQueue.add("    iinc " + i + " 1");
                     } else if (expr instanceof ArrayExpr arrayExpr) {
-                        String bufferBefore = methodBuffer.toString();
-                        methodBuffer.reset();
-                        int stackSizeBeforeArray =
-                                methodFrame.getStackSize();
-                        emitLoad(
-                                arrayExpr.getExprType() + "[]",
-                                arrayExpr.getName()
+                        postfixIncOrDecArrayElement(
+                                arrayExpr,
+                                true
                         );
-                        methodFrame.incrementStackSize();
-
-                        arrayExpr.getIndex().accept(this);
-                        arrayExpr.accept(this);
-
-                        methodOutput.println("    iconst_1");
-                        methodFrame.incrementStackSize();
-                        methodOutput.println("    iadd");
-                        methodFrame.decrementStackSize();
-                        methodOutput.println("    iastore");
-                        methodFrame.decrementStackSize();
-                        methodFrame.decrementStackSize();
-                        methodFrame.decrementStackSize();
-
-                        if (methodFrame.getStackSize() >
-                                stackSizeBeforeArray
-                        ) {
-                            throw new RuntimeException("Bad stack");
-                        }
-
-                        String bufferAfter = methodBuffer.toString();
-                        methodBuffer.reset();
-                        methodOutput.print(bufferBefore);
-                        postfixQueue.add(bufferAfter);
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1646,40 +1729,12 @@ public class CodeGenVisitor extends Visitor {
                     if (expr instanceof VarExpr varExpr) {
                         int i = methodFrame
                                 .getLocalIndex(varExpr.getName());
-                        postfixQueue.add("    iinc " + i + " -1");
+                        postLineQueue.add("    iinc " + i + " -1");
                     } else if (expr instanceof ArrayExpr arrayExpr) {
-                        String bufferBefore = methodBuffer.toString();
-                        methodBuffer.reset();
-                        int stackSizeBeforeArray =
-                                methodFrame.getStackSize();
-                        emitLoad(
-                                arrayExpr.getExprType() + "[]",
-                                arrayExpr.getName()
+                        postfixIncOrDecArrayElement(
+                                arrayExpr,
+                                false
                         );
-                        methodFrame.incrementStackSize();
-
-                        arrayExpr.getIndex().accept(this);
-                        arrayExpr.accept(this);
-
-                        methodOutput.println("    iconst_1");
-                        methodFrame.incrementStackSize();
-                        methodOutput.println("    isub");
-                        methodFrame.decrementStackSize();
-                        methodOutput.println("    iastore");
-                        methodFrame.decrementStackSize();
-                        methodFrame.decrementStackSize();
-                        methodFrame.decrementStackSize();
-
-                        if (methodFrame.getStackSize() >
-                                stackSizeBeforeArray
-                        ) {
-                            throw new RuntimeException("Bad stack");
-                        }
-
-                        String bufferAfter = methodBuffer.toString();
-                        methodBuffer.reset();
-                        methodOutput.print(bufferBefore);
-                        postfixQueue.add(bufferAfter);
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1695,31 +1750,10 @@ public class CodeGenVisitor extends Visitor {
                                 .getLocalIndex(varExpr.getName());
                         methodOutput.println("    iinc " + i + " 1");
                     } else if (expr instanceof ArrayExpr arrayExpr) {
-                        int stackSizeBeforeArray =
-                                methodFrame.getStackSize();
-                        emitLoad(
-                                arrayExpr.getExprType() + "[]",
-                                arrayExpr.getName()
+                        prefixIncOrDecArrayElement(
+                                arrayExpr,
+                                true
                         );
-                        methodFrame.incrementStackSize();
-
-                        arrayExpr.getIndex().accept(this);
-                        arrayExpr.accept(this);
-
-                        methodOutput.println("    iconst_1");
-                        methodFrame.incrementStackSize();
-                        methodOutput.println("    add");
-                        methodFrame.decrementStackSize();
-                        methodOutput.println("    iastore");
-                        methodFrame.decrementStackSize();
-                        methodFrame.decrementStackSize();
-                        methodFrame.decrementStackSize();
-
-                        if (methodFrame.getStackSize() >
-                                stackSizeBeforeArray
-                        ) {
-                            throw new RuntimeException("Bad stack");
-                        }
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1730,31 +1764,10 @@ public class CodeGenVisitor extends Visitor {
                                 .getLocalIndex(varExpr.getName());
                         methodOutput.println("    iinc " + i + " -1");
                     } else if (expr instanceof ArrayExpr arrayExpr) {
-                        int stackSizeBeforeArray =
-                                methodFrame.getStackSize();
-                        emitLoad(
-                                arrayExpr.getExprType() + "[]",
-                                arrayExpr.getName()
+                        prefixIncOrDecArrayElement(
+                                arrayExpr,
+                                false
                         );
-                        methodFrame.incrementStackSize();
-
-                        arrayExpr.getIndex().accept(this);
-                        arrayExpr.accept(this);
-
-                        methodOutput.println("    iconst_1");
-                        methodFrame.incrementStackSize();
-                        methodOutput.println("    isub");
-                        methodFrame.decrementStackSize();
-                        methodOutput.println("    iastore");
-                        methodFrame.decrementStackSize();
-                        methodFrame.decrementStackSize();
-                        methodFrame.decrementStackSize();
-
-                        if (methodFrame.getStackSize() >
-                                stackSizeBeforeArray
-                        ) {
-                            throw new RuntimeException("Bad stack");
-                        }
                     } else {
                         throw new RuntimeException("Unimplemented");
                     }
@@ -1766,8 +1779,6 @@ public class CodeGenVisitor extends Visitor {
 
         if (expr instanceof VarExpr varExpr) {
             varExpr.accept(this);
-//            emitLoad(varExpr.getExprType(), varExpr.getName());
-//            methodFrame.incrementStackSize();
         } else if (expr instanceof ArrayExpr arrayExpr) {
             arrayExpr.accept(this);
         } else {
@@ -1812,25 +1823,31 @@ public class CodeGenVisitor extends Visitor {
         int stackSizeBefore = methodFrame.getStackSize();
 
         String varName = node.getName();
-        if (node.getExprType().equals("null")) {
+        String exprType = node.getExprType();
+        SymbolTable varSymbolTable = currentClass.getVarSymbolTable();
+        if (exprType.equals("null")) {
+            // var is null
             methodOutput.println("    aconst_null");
             methodFrame.incrementStackSize();
         } else if (methodFrame.containsVar(varName)) {
-            emitLoad(node.getExprType(), varName);
+            // var is local
+            emitLoad(exprType, varName);
             methodFrame.incrementStackSize();
-        } else if (currentClass.getVarSymbolTable().lookup(varName) != null) {
+        } else if (varSymbolTable.lookup(varName) != null) {
+            // var is in an enclosing scope
             String className = currentClass.getName();
             emitLoad(className, "this");
             methodFrame.incrementStackSize();
             String qualifiedClassName =
                     CodeGenHelper.getFullyQualifiedType(className);
             String typeDescriptor =
-                    CodeGenHelper.convertTypeToDescriptor(node.getExprType());
+                    CodeGenHelper.convertTypeToDescriptor(exprType);
             methodOutput.println(
                     "getfield " + qualifiedClassName + "." +
                             node.getName() + " " + typeDescriptor
             );
         } else if (varName.equals("super")) {
+            // var is the super class
             String className = currentClass.getParent().getName();
             emitLoad(className, "this");
             methodFrame.incrementStackSize();
