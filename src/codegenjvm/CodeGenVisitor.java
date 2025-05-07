@@ -952,11 +952,11 @@ public class CodeGenVisitor extends Visitor {
 
             // There should only be the thing
             // to be returned on the stack
-            if(stackSizeBefore + 1 != methodFrame.getStackSize()){
+            if (stackSizeBefore + 1 != methodFrame.getStackSize()) {
                 throw new RuntimeException("Bad stack");
             }
 
-            if(isPrimitive(expr.getExprType())){
+            if (isPrimitive(expr.getExprType())) {
                 methodOutput.println("    ireturn");
                 methodFrame.decrementStackSize();
             } else {
@@ -966,7 +966,7 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // Nothing should have got added to the stack
-        if(stackSizeBefore != methodFrame.getStackSize()){
+        if (stackSizeBefore != methodFrame.getStackSize()) {
             throw new RuntimeException("Bad stack");
         }
 
@@ -1900,6 +1900,12 @@ public class CodeGenVisitor extends Visitor {
             String className = currentClass.getParent().getName();
             emitLoad(className, "this");
             methodFrame.incrementStackSize();
+        } else if (node.getRef() != null &&
+                node.getRef().getExprType().endsWith("[]") &&
+                node.getName().equals("length")
+        ) {
+            node.getRef().accept(this);
+            methodOutput.println("    arraylength");
         } else {
             throw new RuntimeException("Unimplemented");
         }
