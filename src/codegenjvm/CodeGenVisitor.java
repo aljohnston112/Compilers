@@ -43,6 +43,8 @@ public class CodeGenVisitor extends Visitor {
     // Needed for the break statement
     private final Queue<String> loopEndQueue = new LinkedList<>();
 
+    // Needed for conditionals to know where to jump if true
+    private String conditionalJumpLabel;
 
     /**
      * Initializes this code generator visitor
@@ -279,6 +281,9 @@ public class CodeGenVisitor extends Visitor {
         }
 
         // TODO probably more cases where the stack needs to be popped
+
+        // TODO will probably need to print label to next instruction
+        //      for standalone boolean expressions
 
         while (!postLineQueue.isEmpty()) {
             methodOutput.println(postLineQueue.poll());
@@ -714,17 +719,18 @@ public class CodeGenVisitor extends Visitor {
         String elseLabel = methodFrame.getNextLabel();
         String endLabel = methodFrame.getNextLabel();
 
-        // Predicate does not know the label, so does not print it
-        node.getPredExpr().accept(this);
         Stmt elseStmt = node.getElseStmt();
         boolean elseHasBody = elseStmt instanceof BlockStmt;
         boolean elseBodyIsEmpty = !elseHasBody ||
                 ((BlockStmt) elseStmt).getStmtList().getSize() == 0;
+
         if (!elseBodyIsEmpty) {
-            methodOutput.println(elseLabel);
+            conditionalJumpLabel = elseLabel;
         } else {
-            methodOutput.println(endLabel);
+            conditionalJumpLabel = endLabel;
         }
+        Expr predExpr = node.getPredExpr();
+        predExpr.accept(this);
 
         // The predicate should not have left anything on the stack
         if (methodFrame.getStackSize() != stackSizeBefore) {
@@ -782,10 +788,10 @@ public class CodeGenVisitor extends Visitor {
         // The predicate
         String endLabel = methodFrame.getNextLabel();
         loopEndQueue.add(endLabel);
+        conditionalJumpLabel = endLabel;
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
-            methodOutput.println(endLabel + " ; loop condition");
             postLineCheck(predExpr);
         }
 
@@ -852,12 +858,12 @@ public class CodeGenVisitor extends Visitor {
         // The predicate
         String endLabel = methodFrame.getNextLabel();
         loopEndQueue.add(endLabel);
+        conditionalJumpLabel = endLabel;
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
             // This label is part of the conditional
             // output by the predicate
-            methodOutput.println(endLabel + " ; loop condition");
             postLineCheck(predExpr);
         }
 
@@ -1294,19 +1300,24 @@ public class CodeGenVisitor extends Visitor {
 
         switch (node.getOpName()) {
             case "==":
-                methodOutput.print("    if_icmpeq ");
+                methodOutput.println(
+                        "    if_icmpne " + conditionalJumpLabel
+                );
                 break;
             case "!=":
-                methodOutput.print("    if_icmpne ");
+                methodOutput.println(
+                        "    if_icmpeq " + conditionalJumpLabel
+                );
                 break;
             default:
                 throw new RuntimeException("Invalid operation");
         }
         // It is the caller's responsibility to add the label
         methodFrame.decrementStackSize();
+        methodFrame.decrementStackSize();
 
-        // Only the result should be left on the stack
-        if (methodFrame.getStackSize() != stackSizeBefore + 1) {
+        // Nothing should be left on the stack
+        if (methodFrame.getStackSize() != stackSizeBefore) {
             throw new RuntimeException("Wrong stack size");
         }
         return null;
@@ -1357,16 +1368,24 @@ public class CodeGenVisitor extends Visitor {
 
         switch (node.getOpName()) {
             case ">":
-                methodOutput.print("    if_icmple ");
+                methodOutput.println(
+                        "    if_icmple " + conditionalJumpLabel
+                );
                 break;
             case ">=":
-                methodOutput.print("    if_icmplt ");
+                methodOutput.println(
+                        "    if_icmplt " + conditionalJumpLabel
+                );
                 break;
             case "<":
-                methodOutput.print("    if_icmpge ");
+                methodOutput.println(
+                        "    if_icmpge " + conditionalJumpLabel
+                );
                 break;
             case "<=":
-                methodOutput.print("    if_icmpgt ");
+                methodOutput.println(
+                        "    if_icmpgt " + conditionalJumpLabel
+                );
                 break;
             default:
                 throw new RuntimeException("Invalid operation");
@@ -1539,23 +1558,13 @@ public class CodeGenVisitor extends Visitor {
     }
 
     /**
-     * Visit a binary logical expression node
-     *
-     * @param node the binary logical expression node
-     * @return null
-     */
-    private Object visitBinaryLogicExpr(BinaryLogicExpr node) {
-        return null;
-    }
-
-    /**
      * Visit a binary logical AND expression node
      *
      * @param node the binary logical AND expression node
      * @return null
      */
     public Object visit(BinaryLogicAndExpr node) {
-        return visitBinaryLogicExpr(node);
+        return null;
     }
 
     /**
@@ -1565,7 +1574,25 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryLogicOrExpr node) {
-        return visitBinaryLogicExpr(node);
+        String rhsLabel = methodFrame.getNextLabel();
+        String endLabel = methodFrame.getNextLabel();
+        String oldLabel = conditionalJumpLabel;
+
+        // Jump to rhs if false
+        conditionalJumpLabel = rhsLabel;
+        node.getLeftExpr().accept(this);
+
+        // Go to end if true
+        methodOutput.println("    goto " + endLabel);
+
+        methodOutput.println(rhsLabel + ":");
+
+        // Jump to end if the rhs is false
+        conditionalJumpLabel = oldLabel;
+        node.getRightExpr().accept(this);
+
+        methodOutput.println(endLabel + ":");
+        return null;
     }
 
     /**
