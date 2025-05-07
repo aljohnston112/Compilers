@@ -250,34 +250,39 @@ public class CodeGenVisitor extends Visitor {
      * and popping unused stuff on the queue.
      *
      * @param line The line this method runs after.
+     * @param pop  true if the stack needs to be checked
+     *             for stuff to be popped.
      */
-    private void postLineCheck(ASTNode line) {
-        // Unused return type needs to be popped
-        if (line instanceof DispatchExpr dispatchExpr) {
-            String refType = dispatchExpr.getRefExpr().getExprType();
-            Method method = (Method) classTree
-                    .lookupClass(refType)
-                    .getMethodSymbolTable()
-                    .lookup(dispatchExpr.getMethodName());
-            if (!method.getReturnType().equals("void")) {
+    private void postLineCheck(ASTNode line, boolean pop) {
+
+        if (pop) {
+            // Unused return type needs to be popped
+            if (line instanceof DispatchExpr dispatchExpr) {
+                String refType = dispatchExpr.getRefExpr().getExprType();
+                Method method = (Method) classTree
+                        .lookupClass(refType)
+                        .getMethodSymbolTable()
+                        .lookup(dispatchExpr.getMethodName());
+                if (!method.getReturnType().equals("void")) {
+                    methodOutput.println("    pop");
+                    methodFrame.decrementStackSize();
+                }
+            }
+
+            // TODO Unused cast expressions need to be popped?
+            if (line instanceof CastExpr) {
                 methodOutput.println("    pop");
                 methodFrame.decrementStackSize();
             }
-        }
 
-        // TODO Unused cast expressions need to be popped?
-        if (line instanceof CastExpr) {
-            methodOutput.println("    pop");
-            methodFrame.decrementStackSize();
-        }
-
-        // TODO Unary inc and dec put stuff on the stack
-        //      though javac does not always
-        if ((line instanceof UnaryIncrExpr ||
-                line instanceof UnaryDecrExpr)
-        ) {
-            methodOutput.println("    pop");
-            methodFrame.decrementStackSize();
+            // TODO Unary inc and dec put stuff on the stack
+            //      though javac does not always
+            if ((line instanceof UnaryIncrExpr ||
+                    line instanceof UnaryDecrExpr)
+            ) {
+                methodOutput.println("    pop");
+                methodFrame.decrementStackSize();
+            }
         }
 
         // TODO probably more cases where the stack needs to be popped
@@ -328,6 +333,22 @@ public class CodeGenVisitor extends Visitor {
             methodOutput.println("_" + i);
         } else {
             methodOutput.println(" " + i);
+        }
+    }
+
+    /**
+     * Emits an ifeq to the current conditional label if
+     * the given expression is a boolean variable or function.
+     *
+     * @param expr An expression
+     */
+    private void emitIfeqIfBooleanVarOrFunction(Expr expr) {
+        if (expr instanceof DispatchExpr ||
+                (expr instanceof VarExpr &&
+                        expr.getExprType().equals("boolean"))
+        ) {
+            methodOutput.println("    ifeq " + conditionalJumpLabel);
+            methodFrame.decrementStackSize();
         }
     }
 
@@ -655,7 +676,7 @@ public class CodeGenVisitor extends Visitor {
             preLineCheck();
             ASTNode next = it.next();
             next.accept(this);
-            postLineCheck(next);
+            postLineCheck(next, true);
         }
         return null;
     }
@@ -704,7 +725,7 @@ public class CodeGenVisitor extends Visitor {
     public Object visit(ExprStmt node) {
         Expr expr = node.getExpr();
         expr.accept(this);
-        postLineCheck(expr);
+        postLineCheck(expr, true);
         return null;
     }
 
@@ -731,6 +752,9 @@ public class CodeGenVisitor extends Visitor {
         }
         Expr predExpr = node.getPredExpr();
         predExpr.accept(this);
+
+        emitIfeqIfBooleanVarOrFunction(predExpr);
+        postLineCheck(predExpr, false);
 
         // The predicate should not have left anything on the stack
         if (methodFrame.getStackSize() != stackSizeBefore) {
@@ -792,7 +816,8 @@ public class CodeGenVisitor extends Visitor {
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
-            postLineCheck(predExpr);
+            emitIfeqIfBooleanVarOrFunction(predExpr);
+            postLineCheck(predExpr, false);
         }
 
         // There should be nothing on the stack after the predicate
@@ -842,7 +867,7 @@ public class CodeGenVisitor extends Visitor {
         if (initExpr != null) {
             initExpr.accept(this);
         }
-        postLineCheck(initExpr);
+        postLineCheck(initExpr, true);
 
         // There should be nothing on the stack after the init
         if (stackSizeBefore != methodFrame.getStackSize()) {
@@ -862,9 +887,8 @@ public class CodeGenVisitor extends Visitor {
         Expr predExpr = node.getPredExpr();
         if (predExpr != null) {
             predExpr.accept(this);
-            // This label is part of the conditional
-            // output by the predicate
-            postLineCheck(predExpr);
+            emitIfeqIfBooleanVarOrFunction(predExpr);
+            postLineCheck(predExpr, false);
         }
 
         // There should be nothing on the stack after the predicate
@@ -885,7 +909,7 @@ public class CodeGenVisitor extends Visitor {
         Expr updateExpr = node.getUpdateExpr();
         if (updateExpr != null) {
             updateExpr.accept(this);
-            postLineCheck(updateExpr);
+            postLineCheck(updateExpr, true);
         }
 
         // There should be nothing on the stack after the update
@@ -1586,6 +1610,15 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(BinaryLogicAndExpr node) {
+        // Jump to end if false
+        Expr lhs = node.getLeftExpr();
+        lhs.accept(this);
+        emitIfeqIfBooleanVarOrFunction(lhs);
+
+        // Jump to end if the rhs is false
+        Expr rhs = node.getRightExpr();
+        rhs.accept(this);
+        emitIfeqIfBooleanVarOrFunction(rhs);
         return null;
     }
 
@@ -1602,7 +1635,9 @@ public class CodeGenVisitor extends Visitor {
 
         // Jump to rhs if false
         conditionalJumpLabel = rhsLabel;
-        node.getLeftExpr().accept(this);
+        Expr lhs = node.getLeftExpr();
+        lhs.accept(this);
+        emitIfeqIfBooleanVarOrFunction(lhs);
 
         // Go to end if true
         methodOutput.println("    goto " + endLabel);
@@ -1611,7 +1646,9 @@ public class CodeGenVisitor extends Visitor {
 
         // Jump to end if the rhs is false
         conditionalJumpLabel = oldLabel;
-        node.getRightExpr().accept(this);
+        Expr rhs = node.getRightExpr();
+        rhs.accept(this);
+        emitIfeqIfBooleanVarOrFunction(rhs);
 
         methodOutput.println(endLabel + ":");
         return null;
@@ -1985,6 +2022,13 @@ public class CodeGenVisitor extends Visitor {
      * @return null
      */
     public Object visit(ConstBooleanExpr node) {
+        String i = node.getConstant();
+        if (i.equals("true")) {
+            methodOutput.println("    iconst_1");
+        } else {
+            methodOutput.println("    iconst_0");
+        }
+        methodFrame.incrementStackSize();
         return null;
     }
 
