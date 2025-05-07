@@ -144,7 +144,7 @@
     <delete>                         <!-- delete intermediate files -->
       <fileset dir ="." defaultexcludes="no">
 	<include name="*.class"/>
-	<include name="*.j"/>
+	<!-- <include name="*.j"/> -->
       </fileset>
     </delete>
   </target>
